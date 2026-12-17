@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; worker-src 'self'; img-src data: blob:; media-src blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Vault</title>
+  <style>
+    :root {
+      --bg-primary: #111;
+      --bg-secondary: #191919;
+      --bg-card: #202020;
+      --bg-card-hover: #282828;
+      --accent: #8ab4f8;
+      --accent-glow: rgba(138, 180, 248, 0.18);
+      --text-primary: #e6edf3;
+      --text-secondary: #aaa;
+      --text-muted: #777;
+      --border: #383838;
+      --success: #3fb950;
+      --danger: #f85149;
+      --warning: #d29922;
+      --code-color: #79c0ff;
+      --progress-bg: #21262d;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono { font-family: 'SF Mono', Monaco, 'Cascadia Code', Consolas, monospace; word-break: break-all; }
+
+    /* ---------- header ---------- */
+    .header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 100; height: 56px;
+    }
+    .header-left { display: flex; align-items: center; }
+    .header h1 { font-size: 18px; font-weight: 600; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+
+    .chip {
+      padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer;
+      border: 1px solid rgba(63,185,80,.3); background: rgba(63,185,80,.1); color: var(--success);
+      font-family: inherit; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .chip.locked { border-color: var(--border); background: transparent; color: var(--text-secondary); cursor: default; }
+    .chip.dirty { border-color: rgba(210,153,34,.4); background: rgba(210,153,34,.1); color: var(--warning); }
+    .chip.error { border-color: rgba(248,81,73,.4); background: rgba(248,81,73,.1); color: var(--danger); }
+    .chip.busy { border-color: rgba(88,166,255,.3); background: rgba(88,166,255,.1); color: var(--accent); cursor: default; }
+
+    .btn {
+      padding: 8px 14px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--bg-secondary); color: var(--text-primary); cursor: pointer;
+      font-size: 14px; font-weight: 500; font-family: inherit;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:hover { background: var(--bg-card); border-color: var(--accent); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
+    .btn-primary:hover { background: #a9c7fa; }
+    .btn-danger { border-color: var(--danger); color: var(--danger); }
+    .btn-danger:hover { background: rgba(248,81,73,.1); border-color: var(--danger); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+    .btn-icon { width: 34px; height: 34px; padding: 0; }
+    .btn-icon.btn-sm { width: 30px; height: 30px; }
+    .btn-icon.active { border-color: var(--accent); color: var(--warning); background: var(--bg-card); }
+
+    /* ---------- welcome / lock screens ---------- */
+    .center { min-height: calc(100vh - 56px); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+    .welcome { width: 100%; max-width: 560px; text-align: center; }
+    .welcome h2 { font-size: 24px; margin-bottom: 10px; }
+    .welcome > p { color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+    .wcards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+    .wcard {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+      text-align: left; padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--text-primary); cursor: pointer; font-family: inherit;
+    }
+    .wcard:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+    .wcard b { font-size: 15px; }
+    .wcard small { color: var(--text-secondary); font-size: 12px; }
+    .formcard { text-align: left; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 24px; }
+    .formcard h2 { text-align: center; margin-bottom: 18px; }
+    .drop-hint { outline: 2px dashed var(--accent); outline-offset: -12px; }
+
+    .fg { margin-bottom: 16px; }
+    .fg label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+    .hint { color: var(--text-muted); font-weight: 400; }
+    .fg input[type=text], .fg input[type=password], .fg input[type=number], .fg input[type=url], .fg select, .fg textarea, .inp {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px;
+      background: var(--bg-primary); color: var(--text-primary); font-size: 14px; font-family: inherit;
+    }
+    .fg textarea { min-height: 90px; resize: vertical; line-height: 1.6; }
+    .fg textarea.tall { min-height: 320px; }
+    .fg small { display: block; margin-top: 6px; color: var(--text-secondary); font-size: 12px; }
+    .fg input:focus, .fg select:focus, .fg textarea:focus, .inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .inwrap { display: flex; gap: 6px; align-items: center; }
+    .inwrap input { flex: 1; min-width: 0; font-family: 'SF Mono', Monaco, Consolas, monospace; }
+    .check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin: 14px 0; }
+    .check-row input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
+    .err { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 6px; }
+    .meter { height: 6px; background: var(--progress-bg); border-radius: 6px; overflow: hidden; margin-top: 8px; }
+    .meter > div { height: 100%; width: 0; transition: width .2s, background .2s; }
+    .meter-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+    .security-info {
+      background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px;
+      padding: 14px; margin-top: 14px; font-size: 12px; color: var(--text-secondary); line-height: 1.6; text-align: left;
+    }
+    .security-info strong { color: var(--accent); }
+    .warning-box {
+      background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px;
+      padding: 14px; margin-top: 14px; font-size: 12px; color: var(--warning); line-height: 1.6; text-align: left;
+    }
+    .danger-box {
+      background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px;
+      padding: 14px; margin-top: 14px; font-size: 12px; color: #ffa198; line-height: 1.6; text-align: left;
+    }
+    .lock-pw {
+      width: 100%; max-width: 320px; padding: 12px; background: var(--bg-secondary); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--text-primary); font-size: 16px; text-align: center; margin-bottom: 16px;
+    }
+    .lock-pw:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .error-shake { animation: shake .5s ease; }
+    @keyframes shake { 0%,100% { transform: translateX(0); } 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
+
+    /* ---------- workspace ---------- */
+    .app {
+      display: grid; height: calc(100vh - 56px); height: calc(100dvh - 56px);
+      grid-template-columns: 210px 330px 1fr; grid-template-areas: "side list detail";
+    }
+    .side { grid-area: side; background: var(--bg-secondary); border-right: 1px solid var(--border); overflow-y: auto; padding: 12px 10px; }
+    .side-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); padding: 12px 10px 6px; }
+    .cat {
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; border: none;
+      background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 13px; font-family: inherit; text-align: left;
+    }
+    .cat:hover { background: var(--bg-card); color: var(--text-primary); }
+    .cat.active { background: rgba(88,166,255,.14); color: var(--accent); }
+    .cat .n { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+    .cat.tagc { font-size: 12px; }
+
+    .listpane { grid-area: list; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .list-top { display: flex; gap: 8px; padding: 12px; position: relative; }
+    .list-top input {
+      flex: 1; min-width: 0; padding: 10px 12px 10px 32px; background: var(--bg-secondary); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--text-primary); font-size: 14px; font-family: inherit;
+    }
+    .list-top input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .list-top::before { content: '🔍'; position: absolute; left: 24px; top: 50%; transform: translateY(-50%); font-size: 13px; }
+    .list-top select { padding: 0 8px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px; color: var(--text-secondary); font-size: 12px; font-family: inherit; }
+    .list { flex: 1; overflow-y: auto; padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .list-empty { text-align: center; color: var(--text-muted); font-size: 13px; padding: 40px 16px; line-height: 1.7; }
+    .row {
+      display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 4px; cursor: pointer;
+    }
+    .row:hover { background: var(--bg-card-hover); border-color: var(--accent); }
+    .row.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .ico {
+      width: 34px; height: 34px; border-radius: 4px; background: var(--bg-primary); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0;
+    }
+    .rbody { flex: 1; min-width: 0; }
+    .rt { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+    .rt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .rt .star { color: var(--warning); margin-left: 4px; font-size: 12px; }
+    .rs { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .rcode { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 16px; font-weight: 700; letter-spacing: 2px; color: var(--code-color); flex-shrink: 0; }
+    .rcode.expiring, .totp-code.expiring { color: var(--danger); animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
+
+    .banner { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+    .banner span { flex: 1; }
+    .banner.warn { background: rgba(210,153,34,.1); border: 1px solid rgba(210,153,34,.3); color: var(--warning); }
+    .banner.info { background: rgba(88,166,255,.08); border: 1px solid rgba(88,166,255,.25); color: var(--accent); }
+    .banner.danger { background: rgba(248,81,73,.1); border: 1px solid rgba(248,81,73,.3); color: #ffa198; }
+
+    .detailpane { grid-area: detail; overflow-y: auto; min-width: 0; }
+    .detail-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--text-secondary); }
+    .detail-empty h2 { color: var(--text-primary); margin-bottom: 8px; font-size: 20px; }
+    .detail-empty p { font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+    .detail { max-width: 760px; margin: 0 auto; padding: 24px 28px 48px; }
+    .d-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+    .d-title { flex: 1; min-width: 0; }
+    .d-title h2 { font-size: 20px; word-break: break-word; }
+    .d-type { font-size: 12px; color: var(--text-secondary); }
+    .d-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .back-btn { display: none; }
+
+    .frow { display: grid; grid-template-columns: 150px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .flabel { font-size: 12px; color: var(--text-secondary); }
+    .fval { font-size: 14px; min-width: 0; word-break: break-word; }
+    .fval a { color: var(--accent); }
+    .fact { display: flex; gap: 4px; }
+    .mask { letter-spacing: 3px; color: var(--text-secondary); }
+
+    .totp-block { background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; padding: 14px; margin-bottom: 8px; }
+    .totp-lab { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+    .code-display { display: flex; align-items: center; gap: 16px; }
+    .totp-code { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 34px; font-weight: 700; letter-spacing: 4px; color: var(--code-color); cursor: pointer; }
+    .timer-ring { width: 44px; height: 44px; flex-shrink: 0; }
+    .timer-ring circle { fill: none; stroke-width: 3; }
+    .timer-ring .bg { stroke: var(--progress-bg); }
+    .timer-ring .progress { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke .3s; transform: rotate(-90deg); transform-origin: center; }
+    .timer-ring .progress.expiring { stroke: var(--danger); }
+    .timer-ring text { fill: var(--text-primary); font-size: 13px; font-weight: 600; }
+
+    .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin: 26px 0 8px; }
+    .md { line-height: 1.7; font-size: 14px; word-break: break-word; }
+    .md h1, .md h2, .md h3 { margin: 16px 0 8px; line-height: 1.3; }
+    .md h1 { font-size: 22px; } .md h2 { font-size: 18px; } .md h3 { font-size: 16px; }
+    .md > :first-child { margin-top: 0; }
+    .md p { margin: 8px 0; }
+    .md ul, .md ol { margin: 8px 0 8px 24px; }
+    .md li.check { list-style: none; margin-left: -20px; }
+    .md code { font-family: 'SF Mono', Monaco, Consolas, monospace; background: var(--bg-primary); padding: 2px 6px; border-radius: 4px; font-size: 13px; color: var(--code-color); }
+    .md pre { background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0; }
+    .md pre code { background: none; padding: 0; }
+    .md blockquote { border-left: 3px solid var(--accent); padding: 2px 14px; color: var(--text-secondary); margin: 8px 0; }
+    .md a { color: var(--accent); }
+    .md hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+    .rc { background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; padding: 14px; margin-top: 8px; }
+    .rc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .rc-head b { font-size: 14px; }
+    .rc-head .cnt { font-size: 12px; color: var(--text-secondary); flex: 1; }
+    .rc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+    .rc-list.blur .rc-item .mono { filter: blur(6px); user-select: none; }
+    .rc-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 4px; font-size: 14px; }
+    .rc-item .mono { flex: 1; }
+    .rc-item.used .mono { text-decoration: line-through; color: var(--text-muted); }
+
+    .att { display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; margin-bottom: 8px; }
+    .att .an { flex: 1; min-width: 0; font-size: 14px; word-break: break-all; }
+    .att .as { font-size: 11px; color: var(--text-muted); }
+    .tagrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tagpill { padding: 3px 8px; border-radius: 4px; font-size: 11px; background: var(--bg-card); color: var(--accent); }
+    .meta-foot { margin-top: 28px; font-size: 11px; color: var(--text-muted); line-height: 1.8; }
+    details.hist { margin-top: 14px; font-size: 13px; }
+    details.hist summary { cursor: pointer; color: var(--text-secondary); }
+    .crow { display: grid; grid-template-columns: 1fr 1.4fr auto auto; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .crow input[type=text] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font-size: 13px; font-family: inherit; width: 100%; }
+    .crow input[type=text]:focus { outline: none; border-color: var(--accent); }
+    .crow label { font-size: 11px; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; }
+    .form { max-width: 760px; margin: 0 auto; }
+
+    /* ---------- dialogs / toast ---------- */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120px);
+      background: var(--success); color: #000; padding: 10px 18px; border-radius: 4px; font-weight: 600; font-size: 14px;
+      transition: transform .2s ease; z-index: 1000; max-width: 92vw; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.err { background: var(--danger); color: #fff; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; justify-content: center; align-items: center; padding: 16px; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 4px; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; }
+    .modal.wide { max-width: 560px; }
+    .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--bg-secondary); z-index: 1; }
+    .modal-header h2 { font-size: 18px; }
+    .modal-body { padding: 20px; }
+    .modal-footer { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: 0; background: var(--bg-secondary); }
+    .confirm-text { font-size: 14px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 12px; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border); gap: 12px; }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label h4 { font-size: 14px; margin-bottom: 2px; }
+    .setting-label p { font-size: 12px; color: var(--text-secondary); }
+    .setting-row select { padding: 6px 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 12px; font-family: inherit; }
+    .setting-row input[type=text] { padding: 6px 10px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 13px; font-family: inherit; width: 170px; }
+    .sec-h { font-size: 15px; margin: 20px 0 6px; }
+    .sec-h:first-child { margin-top: 0; }
+    .typegrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .typebtn { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer; font-size: 14px; font-family: inherit; text-align: left; }
+    .typebtn:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+    .typebtn span { font-size: 22px; }
+    .genout { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 16px; padding: 12px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px; word-break: break-all; margin-bottom: 14px; min-height: 48px; }
+    .genopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; color: var(--text-secondary); margin-top: 10px; }
+    .genopts label { display: flex; gap: 8px; align-items: center; }
+    .qrbox { margin-top: 12px; border-radius: 4px; overflow: hidden; background: #000; display: none; aspect-ratio: 1; position: relative; }
+    .qrbox video { width: 100%; height: 100%; object-fit: cover; }
+    .divider { text-align: center; color: var(--text-muted); font-size: 12px; margin: 14px 0; }
+    .preview-img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; border-radius: 8px; }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    @media (max-width: 1000px) {
+      .app { grid-template-columns: 320px 1fr; grid-template-rows: auto 1fr; grid-template-areas: "side side" "list detail"; }
+      .side { display: flex; flex-direction: row; gap: 6px; overflow-x: auto; overflow-y: hidden; border-right: none; border-bottom: 1px solid var(--border); padding: 8px 10px; }
+      .side-h { display: none; }
+      .cat { width: auto; white-space: nowrap; flex-shrink: 0; }
+    }
+    @media (max-width: 760px) {
+      .header { padding: 0 12px; }
+      .header h1 { font-size: 16px; }
+      .chip { max-width: 130px; }
+      .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; grid-template-areas: "side" "list"; }
+      .detailpane { display: none; }
+      .app.show-detail { grid-template-areas: "detail"; grid-template-rows: 1fr; }
+      .app.show-detail .side, .app.show-detail .listpane { display: none; }
+      .app.show-detail .detailpane { display: block; }
+      .back-btn { display: inline-flex; }
+      .detail { padding: 16px 14px 48px; }
+      .frow { grid-template-columns: 1fr auto; }
+      .flabel { grid-column: 1 / 3; }
+      .totp-code { font-size: 30px; letter-spacing: 4px; }
+      .crow { grid-template-columns: 1fr 1fr; }
+      .d-actions .btn:not(.btn-icon) { padding: 8px 10px; }
+      .d-head { flex-wrap: wrap; }
+      .d-title { flex: 1 1 120px; }
+      .d-actions { flex: 1 0 100%; justify-content: flex-end; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="header">
+    <div class="header-left">
+      <h1>Vault</h1>
+    </div>
+    <div class="header-actions">
+      <button class="chip locked" id="fileChip" style="display:none;"></button>
+      <button class="btn btn-icon" id="lockBtn" title="Lock (Ctrl+L)" style="display:none;">🔒</button>
+      <button class="btn btn-icon" id="settingsBtn" title="Settings" style="display:none;">⚙️</button>
+      <button class="btn btn-primary" id="newBtn" style="display:none;">+ New</button>
+    </div>
+  </div>
+
+  <div id="root"></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="./jsQR.js"></script>
+  <script>
+    // ============================================================
+    // PURE LOGIC (no DOM access — unit-tested in Node)
+    // ============================================================
+    // <PURE>
+    const TE = new TextEncoder(), TD = new TextDecoder();
+    const VAULT_VERSION = 1, HEADER_LEN = 44;
+    const KDF_LEVELS = { standard: 600000, strong: 1500000, maximum: 3000000 };
+    const MAX_ATTACH = 25 * 1024 * 1024;
+
+    const TYPES = {
+      login: {
+        label: 'Login', plural: 'Logins', icon: '🔑', fields: [
+          { k: 'username', l: 'Username / email', kind: 'text' },
+          { k: 'password', l: 'Password', kind: 'secret', gen: true },
+          { k: 'url', l: 'Website', kind: 'url' },
+          { k: 'totp', l: '2FA secret or otpauth link', kind: 'secret', scan: true, totp: true }
+        ]
+      },
+      totp: {
+        label: '2FA Code', plural: '2FA Codes', icon: '🔐', fields: [
+          { k: 'account', l: 'Account', kind: 'text' },
+          { k: 'secret', l: 'Secret key (Base32)', kind: 'secret', scan: true },
+          { k: 'algorithm', l: 'Algorithm', kind: 'select', options: ['SHA-1', 'SHA-256', 'SHA-512'], def: 'SHA-1' },
+          { k: 'digits', l: 'Digits', kind: 'select', options: ['6', '8'], def: '6' },
+          { k: 'period', l: 'Period (seconds)', kind: 'number', def: '30' }
+        ]
+      },
+      note: { label: 'Secure Note', plural: 'Notes', icon: '📝', fields: [] },
+      recovery: { label: 'Recovery Codes', plural: 'Recovery Codes', icon: '🛟', fields: [{ k: 'service', l: 'Account / service', kind: 'text' }], codes: true },
+      card: {
+        label: 'Card', plural: 'Cards', icon: '💳', fields: [
+          { k: 'holder', l: 'Cardholder', kind: 'text' },
+          { k: 'number', l: 'Card number', kind: 'secret' },
+          { k: 'expiry', l: 'Expiry', kind: 'text' },
+          { k: 'cvv', l: 'Security code', kind: 'secret' },
+          { k: 'pin', l: 'PIN', kind: 'secret' }
+        ]
+      },
+      file: { label: 'File', plural: 'Files', icon: '📎', fields: [] },
+      other: { label: 'Other', plural: 'Other', icon: '🗂️', fields: [] }
+    };
+
+    function concatBytes(...parts) {
+      let n = 0; for (const p of parts) n += p.length;
+      const out = new Uint8Array(n); let o = 0;
+      for (const p of parts) { out.set(p, o); o += p.length; }
+      return out;
+    }
+    function toHex(b) { return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join(''); }
+    function fromHex(h) { const b = new Uint8Array(h.length / 2); for (let i = 0; i < b.length; i++) b[i] = parseInt(h.substr(i * 2, 2), 16); return b; }
+    function bytesToB64(bytes) {
+      let s = ''; const CH = 0x8000;
+      for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+      return btoa(s);
+    }
+    function b64ToBytes(str) {
+      str = str.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
+      while (str.length % 4) str += '=';
+      const s = atob(str), out = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+      return out;
+    }
+    const canGzip = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+    async function pipeBytes(bytes, transform) {
+      const reader = new Response(transform.readable).arrayBuffer();
+      const w = transform.writable.getWriter();
+      w.write(bytes); w.close();
+      return new Uint8Array(await reader);
+    }
+    const gzipBytes = b => pipeBytes(b, new CompressionStream('gzip'));
+    const gunzipBytes = b => pipeBytes(b, new DecompressionStream('gzip'));
+
+    async function deriveKey(pw, salt, iter) {
+      const km = await crypto.subtle.importKey('raw', TE.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    function buildHeader(iter, salt, flags) {
+      const h = new Uint8Array(HEADER_LEN);
+      h.set([0x53, 0x56, 0x4c, 0x54], 0); h[4] = VAULT_VERSION; h[5] = flags;
+      new DataView(h.buffer).setUint32(8, iter); h.set(salt, 12);
+      return h;
+    }
+    function parseHeader(b) {
+      if (!(b instanceof Uint8Array) || b.length < HEADER_LEN + 12 + 16) throw new Error('This file is too small to be a vault.');
+      if (b[0] !== 0x53 || b[1] !== 0x56 || b[2] !== 0x4c || b[3] !== 0x54) throw new Error('This is not a vault file.');
+      if (b[4] !== VAULT_VERSION) throw new Error('Unsupported vault version ' + b[4] + '. Use a newer copy of this app.');
+      const iter = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(8);
+      if (iter < 100000 || iter > 20000000) throw new Error('Invalid key-derivation settings in file.');
+      return { flags: b[5], iter, salt: b.slice(12, 44), header: b.slice(0, HEADER_LEN) };
+    }
+    async function sealVault(key, salt, iter, obj) {
+      let data = TE.encode(JSON.stringify(obj)), flags = 0;
+      if (canGzip()) { data = await gzipBytes(data); flags |= 1; }
+      const header = buildHeader(iter, salt, flags);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header }, key, data));
+      return concatBytes(header, iv, ct);
+    }
+    async function openVault(bytes, pw) {
+      const h = parseHeader(bytes);
+      if ((h.flags & 1) && !canGzip()) throw new Error('This browser cannot decompress the vault (needs a recent browser).');
+      const key = await deriveKey(pw, h.salt, h.iter);
+      let pt;
+      try {
+        pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(44, 56), additionalData: h.header }, key, bytes.slice(56)));
+      } catch { throw Object.assign(new Error('Incorrect password, or the file is damaged.'), { code: 'BADPW' }); }
+      if (h.flags & 1) pt = await gunzipBytes(pt);
+      return { key, salt: h.salt, iter: h.iter, data: JSON.parse(TD.decode(pt)) };
+    }
+
+    // ---- IDs, items, normalization ----
+    function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+    function safeId(v) { return typeof v === 'string' && /^[a-z0-9]{6,40}$/i.test(v) ? v : newId(); }
+    function parseTags(s) { return [...new Set(String(s).split(',').map(x => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 30); }
+    function mkItem(type, over) {
+      const now = new Date().toISOString();
+      const it = { id: newId(), type: TYPES[type] ? type : 'other', title: '', tags: [], favorite: false, fields: {}, notes: '', custom: [], attachments: [], codes: [], history: [], createdAt: now, updatedAt: now, deletedAt: null };
+      for (const f of TYPES[it.type].fields) it.fields[f.k] = f.def || '';
+      return Object.assign(it, over || {});
+    }
+    function normItem(r) {
+      if (!r || typeof r !== 'object') return null;
+      const str = (v, max = 100000) => typeof v === 'string' ? v.slice(0, max) : '';
+      const iso = v => { const d = new Date(v); return isNaN(d) ? new Date().toISOString() : d.toISOString(); };
+      const type = TYPES[r.type] ? r.type : 'other';
+      const it = mkItem(type);
+      it.id = safeId(r.id);
+      it.title = str(r.title, 300);
+      it.tags = Array.isArray(r.tags) ? parseTags(r.tags.filter(t => typeof t === 'string').join(',')) : [];
+      it.favorite = !!r.favorite;
+      it.notes = str(r.notes, 2000000);
+      it.createdAt = iso(r.createdAt); it.updatedAt = iso(r.updatedAt);
+      it.deletedAt = r.deletedAt ? iso(r.deletedAt) : null;
+      for (const f of TYPES[type].fields) { const v = str(r.fields && r.fields[f.k], 20000); it.fields[f.k] = v || f.def || ''; }
+      if (Array.isArray(r.custom)) it.custom = r.custom.slice(0, 100).filter(c => c && typeof c === 'object').map(c => ({ label: str(c.label, 200), value: str(c.value, 20000), hidden: !!c.hidden }));
+      if (Array.isArray(r.attachments)) it.attachments = r.attachments.filter(a => a && typeof a.data === 'string').map(a => ({ id: safeId(a.id), name: str(a.name, 300) || 'file', type: str(a.type, 100) || 'application/octet-stream', size: Number(a.size) || 0, data: a.data }));
+      if (Array.isArray(r.codes)) it.codes = r.codes.slice(0, 500).filter(c => c && typeof c.c === 'string').map(c => ({ c: c.c.slice(0, 200), used: !!c.used }));
+      if (Array.isArray(r.history)) it.history = r.history.slice(0, 20).filter(h => h && typeof h.value === 'string').map(h => ({ field: str(h.field, 50), label: str(h.label, 100), value: h.value.slice(0, 20000), at: iso(h.at) }));
+      return it;
+    }
+    function parseCodes(text, prev) {
+      const used = new Map((prev || []).map(c => [c.c, c.used]));
+      return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 500).map(c => ({ c, used: !!used.get(c) }));
+    }
+    function isBlankItem(it) {
+      return !it.title.trim() && !it.notes.trim() && !it.tags.length && !it.custom.length && !it.attachments.length && !it.codes.length &&
+        Object.entries(it.fields).every(([k, v]) => { const f = TYPES[it.type].fields.find(x => x.k === k); return !v || (f && f.def === v); });
+    }
+    function sanitizeFileName(s) { return (String(s).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'vault').slice(0, 60); }
+
+    // ---- TOTP ----
+    function b32dec(e) {
+      const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      let bits = '';
+      for (const ch of e.replace(/[\s=-]+/g, '').toUpperCase()) { const v = A.indexOf(ch); if (v === -1) continue; bits += v.toString(2).padStart(5, '0'); }
+      const r = new Uint8Array(Math.floor(bits.length / 8));
+      for (let i = 0; i < r.length; i++) r[i] = parseInt(bits.substr(i * 8, 8), 2);
+      return r;
+    }
+    function b32enc(bytes) {
+      const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '', out = '';
+      for (const b of bytes) bits += b.toString(2).padStart(8, '0');
+      for (let i = 0; i < bits.length; i += 5) out += A[parseInt(bits.substr(i, 5).padEnd(5, '0'), 2)];
+      return out;
+    }
+    const validB32 = s => /^[A-Za-z2-7\s=-]+$/.test(s) && b32dec(s).length >= 5;
+    async function genTOTP(secret, algo = 'SHA-1', digits = 6, period = 30, nowMs = Date.now()) {
+      let t = Math.floor(Math.floor(nowMs / 1000) / period);
+      const cb = new Uint8Array(8);
+      for (let i = 7; i >= 0; i--) { cb[i] = t & 0xff; t = Math.floor(t / 256); }
+      const k = await crypto.subtle.importKey('raw', b32dec(secret), { name: 'HMAC', hash: algo }, false, ['sign']);
+      const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, cb));
+      const o = h[h.length - 1] & 0x0f;
+      const bin = ((h[o] & 0x7f) << 24) | ((h[o + 1] & 0xff) << 16) | ((h[o + 2] & 0xff) << 8) | (h[o + 3] & 0xff);
+      return (bin % Math.pow(10, digits)).toString().padStart(digits, '0');
+    }
+    function normAlgo(a) { a = String(a || '').toUpperCase().replace('SHA', 'SHA-').replace('SHA--', 'SHA-'); return ['SHA-1', 'SHA-256', 'SHA-512'].includes(a) ? a : 'SHA-1'; }
+    function parseOtpAuth(uri) {
+      const m = /^otpauth:\/\/(totp|hotp)\/([^?]*)\??(.*)$/i.exec(uri.trim());
+      if (!m) return null;
+      if (m[1].toLowerCase() === 'hotp') throw new Error('Counter-based (HOTP) codes are not supported.');
+      let label = m[2]; try { label = decodeURIComponent(label); } catch { }
+      const p = new URLSearchParams(m[3]);
+      let title = (p.get('issuer') || '').trim(), account = label.trim();
+      if (label.includes(':')) { const i = label.indexOf(':'); if (!title) title = label.slice(0, i).trim(); account = label.slice(i + 1).trim(); }
+      const secret = (p.get('secret') || '').replace(/\s/g, '').toUpperCase();
+      if (!secret) throw new Error('That link has no secret key.');
+      const digits = parseInt(p.get('digits')) === 8 ? 8 : 6;
+      const period = Math.min(300, Math.max(5, parseInt(p.get('period')) || 30));
+      return { title: title || account, account: title ? account : '', secret, algorithm: normAlgo(p.get('algorithm')), digits, period };
+    }
+    function parseMigration(uri) {
+      const m = /^otpauth-migration:\/\/offline\?(.*)$/i.exec(uri.trim());
+      if (!m) return null;
+      const dataParam = new URLSearchParams(m[1]).get('data');
+      if (!dataParam) throw new Error('Migration link has no data.');
+      const bytes = b64ToBytes(dataParam.replace(/ /g, '+'));
+      const out = [];
+      for (const e of parsePB(bytes)) {
+        if (e.f !== 1 || !(e.v instanceof Uint8Array)) continue;
+        const o = { secret: null, name: '', issuer: '', algo: 1, digits: 1, type: 2 };
+        for (const x of parsePB(e.v)) {
+          if (x.f === 1) o.secret = x.v; else if (x.f === 2) o.name = TD.decode(x.v); else if (x.f === 3) o.issuer = TD.decode(x.v);
+          else if (x.f === 4) o.algo = x.v; else if (x.f === 5) o.digits = x.v; else if (x.f === 6) o.type = x.v;
+        }
+        if (!o.secret || o.type === 1 || o.algo === 4) continue; // skip HOTP / MD5
+        let account = o.name, title = o.issuer;
+        if (account.includes(':')) { const i = account.indexOf(':'); if (!title) title = account.slice(0, i).trim(); account = account.slice(i + 1).trim(); }
+        out.push({ title: title || account, account: title ? account : '', secret: b32enc(o.secret), algorithm: o.algo === 2 ? 'SHA-256' : o.algo === 3 ? 'SHA-512' : 'SHA-1', digits: o.digits === 2 ? 8 : 6, period: 30 });
+      }
+      return out;
+    }
+    function readVarint(b, pos) {
+      let r = 0, shift = 0;
+      for (; ;) { if (pos >= b.length) throw new Error('Bad data'); const c = b[pos++]; r += (c & 0x7f) * Math.pow(2, shift); if (!(c & 0x80)) break; shift += 7; }
+      return [r, pos];
+    }
+    function parsePB(b) {
+      let pos = 0; const out = [];
+      while (pos < b.length) {
+        let key; [key, pos] = readVarint(b, pos);
+        const f = Math.floor(key / 8), w = key & 7;
+        if (w === 0) { let v; [v, pos] = readVarint(b, pos); out.push({ f, v }); }
+        else if (w === 2) { let len; [len, pos] = readVarint(b, pos); if (pos + len > b.length) throw new Error('Bad data'); out.push({ f, v: b.subarray(pos, pos + len) }); pos += len; }
+        else if (w === 1) pos += 8; else if (w === 5) pos += 4; else throw new Error('Bad data');
+      }
+      return out;
+    }
+    function totpItemFrom(p) {
+      return mkItem('totp', { title: p.title || p.account || 'Account', fields: { account: p.account || '', secret: p.secret, algorithm: p.algorithm || 'SHA-1', digits: String(p.digits || 6), period: String(p.period || 30) } });
+    }
+    function totpParamsOf(it) {
+      let secret, algorithm = 'SHA-1', digits = 6, period = 30;
+      if (it.type === 'totp') { secret = it.fields.secret; algorithm = normAlgo(it.fields.algorithm); digits = parseInt(it.fields.digits) === 8 ? 8 : 6; period = Math.min(300, Math.max(5, parseInt(it.fields.period) || 30)); }
+      else if (it.type === 'login' && it.fields.totp) {
+        const v = it.fields.totp.trim();
+        if (/^otpauth:\/\//i.test(v)) { try { const p = parseOtpAuth(v); secret = p.secret; algorithm = p.algorithm; digits = p.digits; period = p.period; } catch { return null; } }
+        else secret = v;
+      }
+      if (!secret || !validB32(secret)) return null;
+      return { secret, algorithm, digits, period };
+    }
+    function buildTotpField(p) {
+      if (p.algorithm === 'SHA-1' && p.digits === 6 && p.period === 30) return p.secret;
+      return `otpauth://totp/x?secret=${p.secret}&algorithm=${p.algorithm.replace('-', '')}&digits=${p.digits}&period=${p.period}`;
+    }
+
+    // ---- password generation / strength ----
+    function randInt(n) {
+      const lim = Math.floor(0x100000000 / n) * n, a = new Uint32Array(1);
+      do { crypto.getRandomValues(a); } while (a[0] >= lim);
+      return a[0] % n;
+    }
+    function genPassword(o = {}) {
+      const { length = 20, lower = true, upper = true, digits = true, symbols = true, noAmbig = false } = o;
+      const mk = s => noAmbig ? s.replace(/[Il1O0o]/g, '') : s, sets = [];
+      if (lower) sets.push(mk('abcdefghijklmnopqrstuvwxyz'));
+      if (upper) sets.push(mk('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
+      if (digits) sets.push(mk('0123456789'));
+      if (symbols) sets.push('!@#$%^&*()-_=+[]{};:,.?/');
+      if (!sets.length) sets.push(mk('abcdefghijklmnopqrstuvwxyz'));
+      const all = sets.join(''), out = [];
+      for (const s of sets) out.push(s[randInt(s.length)]);
+      while (out.length < length) out.push(all[randInt(all.length)]);
+      for (let i = out.length - 1; i > 0; i--) { const j = randInt(i + 1);[out[i], out[j]] = [out[j], out[i]]; }
+      return out.slice(0, length).join('');
+    }
+    function strengthInfo(pw) {
+      let pool = 0;
+      if (/[a-z]/.test(pw)) pool += 26; if (/[A-Z]/.test(pw)) pool += 26; if (/\d/.test(pw)) pool += 10; if (/[^A-Za-z0-9]/.test(pw)) pool += 33;
+      let bits = pw.length * Math.log2(pool || 1);
+      const uniq = new Set(pw).size; if (pw.length && uniq / pw.length < .5) bits *= .6;
+      if (/^(.)\1+$/.test(pw) || /^(0123|1234|abcd|qwer|pass|letmein)/i.test(pw)) bits = Math.min(bits, 20);
+      bits = Math.round(bits);
+      const [label, color, pct] = bits < 40 ? ['Weak', '#f85149', 20] : bits < 60 ? ['Okay', '#d29922', 45] : bits < 80 ? ['Strong', '#3fb950', 75] : ['Excellent', '#3fb950', 100];
+      return { bits, label, color, pct };
+    }
+
+    // ---- importers ----
+    function parseCSV(text) {
+      text = text.replace(/^﻿/, '');
+      const rows = []; let row = [], f = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+        else if (c === '"') q = true;
+        else if (c === ',') { row.push(f); f = ''; }
+        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; rows.push(row); row = []; }
+        else f += c;
+      }
+      if (f !== '' || row.length) { row.push(f); rows.push(row); }
+      return rows.filter(r => r.some(x => x.trim() !== ''));
+    }
+    function csvToItems(text) {
+      const rows = parseCSV(text); if (rows.length < 2) return [];
+      const head = rows[0].map(h => h.trim().toLowerCase());
+      const col = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+      const iName = col('name', 'title', 'login_name'), iUrl = col('login_uri', 'url', 'website', 'uri'), iUser = col('login_username', 'username', 'user', 'login'), iPass = col('login_password', 'password'),
+        iNote = col('notes', 'note', 'extra'), iTotp = col('login_totp', 'totp', 'otp'), iType = col('type'), iFav = col('favorite');
+      const out = [];
+      for (const r of rows.slice(1)) {
+        const g = i => i >= 0 && r[i] ? r[i].trim() : '';
+        const type = g(iType).toLowerCase(), user = g(iUser), pass = g(iPass), url = g(iUrl), notes = r[iNote] || '', totp = g(iTotp);
+        let title = g(iName); if (!title) { try { title = new URL(/^[a-z]+:/i.test(url) ? url : 'https://' + url).hostname; } catch { title = url || 'Imported'; } }
+        const isNote = type === 'note' || type === 'securenote' || (!user && !pass && !url && notes);
+        const it = isNote ? mkItem('note', { title, notes }) : mkItem('login', { title, notes, fields: { username: user, password: pass, url, totp } });
+        it.favorite = ['1', 'true'].includes(g(iFav).toLowerCase());
+        out.push(it);
+      }
+      return out;
+    }
+    function authBackupToItems(arr) {
+      if (!Array.isArray(arr)) throw new Error('Expected a list of accounts.');
+      const out = [];
+      for (const a of arr) {
+        if (!a || typeof a.secret !== 'string' || !validB32(a.secret)) continue;
+        const issuer = String(a.issuer || '').trim(), name = String(a.name || '').trim();
+        out.push(totpItemFrom({ title: issuer || name, account: issuer ? name : '', secret: a.secret.replace(/\s/g, '').toUpperCase(), algorithm: normAlgo(a.algorithm), digits: parseInt(a.digits) === 8 ? 8 : 6, period: parseInt(a.period) || 30 }));
+      }
+      return out;
+    }
+    async function legacyNotesToItems(obj, pw) {
+      if (!obj || obj.app !== 'secure-notes' || !obj.salt || !obj.data) throw new Error('Not a Secure Notes backup.');
+      const key = await deriveKey(pw, fromHex(obj.salt), 600000);
+      const r = fromHex(obj.data);
+      let pt;
+      try { pt = TD.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: r.slice(0, 12) }, key, r.slice(12))); } catch { throw Object.assign(new Error('Wrong password, or the backup is damaged.'), { code: 'BADPW' }); }
+      const notes = JSON.parse(pt).notes || [];
+      return notes.filter(n => n && typeof n === 'object').map(n => mkItem('note', {
+        title: String(n.title || ''), notes: String(n.body || ''), tags: parseTags((Array.isArray(n.tags) ? n.tags : []).join(',')), favorite: !!n.pinned,
+        createdAt: new Date(n.createdAt || Date.now()).toISOString(), updatedAt: new Date(n.updatedAt || Date.now()).toISOString()
+      }));
+    }
+
+    // ---- safe markdown ----
+    function escHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function renderMD(src) {
+      const lines = src.replace(/\r\n/g, '\n').split('\n');
+      let out = '', inCode = false, code = [], list = null;
+      const closeList = () => { if (list) { out += `</${list}>`; list = null; } };
+      const inline = s => {
+        s = escHtml(s);
+        s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+        s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        return s;
+      };
+      for (const line of lines) {
+        if (/^```/.test(line)) { if (inCode) { out += `<pre><code>${escHtml(code.join('\n'))}</code></pre>`; code = []; inCode = false; } else { closeList(); inCode = true; } continue; }
+        if (inCode) { code.push(line); continue; }
+        let m;
+        if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { closeList(); out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
+        else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { closeList(); out += '<hr>'; }
+        else if ((m = line.match(/^\s*[-*]\s+(.*)$/))) {
+          if (list !== 'ul') { closeList(); out += '<ul>'; list = 'ul'; }
+          const c = m[1].match(/^\[( |x|X)\]\s+(.*)$/);
+          out += c ? `<li class="check">${c[1] === ' ' ? '☐' : '☑'} ${inline(c[2])}</li>` : `<li>${inline(m[1])}</li>`;
+        }
+        else if ((m = line.match(/^\s*\d+\.\s+(.*)$/))) { if (list !== 'ol') { closeList(); out += '<ol>'; list = 'ol'; } out += `<li>${inline(m[1])}</li>`; }
+        else if ((m = line.match(/^>\s?(.*)$/))) { closeList(); out += `<blockquote>${inline(m[1])}</blockquote>`; }
+        else if (!line.trim()) closeList();
+        else { closeList(); out += `<p>${inline(line)}</p>`; }
+      }
+      if (inCode) out += `<pre><code>${escHtml(code.join('\n'))}</code></pre>`;
+      closeList();
+      return out;
+    }
+    // </PURE>
+
+    // ============================================================
+    // APP STATE
+    // ============================================================
+    const HAS_FS = 'showSaveFilePicker' in window && 'showOpenFilePicker' in window;
+    const DEFAULT_SETTINGS = { autoLockMin: 5, lockOnHide: false, clipClear: 30, backupDays: 30 };
+    const S = {
+      unlocked: false, key: null, salt: null, iter: KDF_LEVELS.standard, meta: null, items: [],
+      handle: null, fileName: '', fileMtime: 0, lockedBytes: null, lockedDirty: false, lastBytes: null,
+      offlineSupportError: null,
+      dirty: false, saving: false, saveAgain: false, saveTimer: null, saveErr: null, conflictOK: false,
+      view: { cat: 'all', tag: null, q: '', sort: 'updated', selId: null, editing: false },
+      editSnap: null, revealed: new Set(), revealTimers: {}, blobUrls: [], tcache: new Map(),
+      lastActivity: Date.now(), failCount: 0, nextTry: 0, clipTimer: null, bannerDismissed: false, tickBusy: false
+    };
+    const $ = id => document.getElementById(id);
+    const esc = escHtml;
+
+    // ============================================================
+    // UI HELPERS
+    // ============================================================
+    function toast(msg, kind) {
+      const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (kind === 'err' ? ' err' : '');
+      clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), kind === 'err' ? 5000 : 2600);
+    }
+    const fmtDT = iso => new Date(iso).toLocaleString();
+    const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+    const fmtCode = c => c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c.length === 8 ? c.slice(0, 4) + ' ' + c.slice(4) : c;
+    function safeUrl(u) {
+      u = (u || '').trim(); if (!u) return '';
+      const full = /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : 'https://' + u;
+      return /^https?:\/\//i.test(full) ? full : '';
+    }
+    function downloadBytes(bytes, name, type) {
+      const url = URL.createObjectURL(new Blob([bytes], { type: type || 'application/octet-stream' }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    async function copyText(text, label) {
+      try { await navigator.clipboard.writeText(text); }
+      catch {
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch { } ta.remove();
+      }
+      const secs = S.meta && S.meta.settings.clipClear;
+      toast('✓ ' + (label || 'Copied') + (secs ? ` · clipboard clears in ${secs}s` : ''));
+      clearTimeout(S.clipTimer);
+      if (secs) S.clipTimer = setTimeout(() => { navigator.clipboard.writeText('').catch(() => { }); }, secs * 1000);
+    }
+
+    // ---- dialogs ----
+    const dialogStack = [];
+    function dialog({ title, body, actions = [{ label: 'Close', value: null }], wide = false, onMount, onClose }) {
+      return new Promise(resolve => {
+        const ov = document.createElement('div'); ov.className = 'modal-overlay active';
+        ov.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+          <div class="modal-header"><h2>${esc(title)}</h2><button class="btn btn-icon btn-sm" data-dx aria-label="Close">✕</button></div>
+          <div class="modal-body">${body}</div>
+          ${actions.length ? `<div class="modal-footer">${actions.map((a, i) => `<button class="btn${a.kind ? ' btn-' + a.kind : ''}" data-da="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>`;
+        let done = false;
+        const close = v => {
+          if (done) return; done = true;
+          const i = dialogStack.indexOf(ov); if (i >= 0) dialogStack.splice(i, 1);
+          ov.remove(); try { onClose && onClose(); } catch { } resolve(v);
+        };
+        ov.closeDialog = close;
+        ov.addEventListener('click', async e => {
+          if (e.target.closest('[data-dx]')) return close(null);
+          const b = e.target.closest('[data-da]'); if (!b) return;
+          const a = actions[+b.dataset.da];
+          if (a.fn) { b.disabled = true; let r; try { r = await a.fn(ov); } finally { b.disabled = false; } if (r === false) return; close(r !== undefined ? r : a.value); }
+          else close(a.value);
+        });
+        ov.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'file') { const p = ov.querySelector('.modal-footer .btn-primary'); if (p) { e.preventDefault(); p.click(); } }
+        });
+        dialogStack.push(ov); document.body.appendChild(ov);
+        if (onMount) onMount(ov);
+        const f = ov.querySelector('[autofocus],.modal-body input:not([type=checkbox]):not([type=file]),textarea,select'); if (f) f.focus();
+      });
+    }
+    function closeAllDialogs() { [...dialogStack].forEach(o => o.closeDialog(null)); }
+    const confirmDlg = (title, html, ok = 'Confirm', kind = 'danger') =>
+      dialog({ title, body: `<div class="confirm-text">${html}</div>`, actions: [{ label: 'Cancel', value: false }, { label: ok, kind, value: true }] });
+    function askPassword({ title, desc, confirm = false, ok = 'OK', meter = false }) {
+      return dialog({
+        title,
+        body: `<p class="confirm-text">${desc}</p><div class="fg"><label>Password</label><input type="password" id="apw" autocomplete="off"></div>
+          ${confirm ? `<div class="fg"><label>Confirm password</label><input type="password" id="apw2" autocomplete="off"></div>` : ''}
+          ${meter ? `<div class="meter"><div id="ameter"></div></div><div class="meter-label" id="ameterl"></div>` : ''}<p class="err" id="aerr"></p>`,
+        actions: [{ label: 'Cancel', value: null }, {
+          label: ok, kind: 'primary', fn: ov => {
+            const v = ov.querySelector('#apw').value, err = ov.querySelector('#aerr');
+            if (!v) { err.textContent = 'Enter a password.'; return false; }
+            if (confirm) { if (v.length < 8) { err.textContent = 'Use at least 8 characters.'; return false; } if (v !== ov.querySelector('#apw2').value) { err.textContent = 'Passwords do not match.'; return false; } }
+            return v;
+          }
+        }],
+        onMount: ov => { if (meter) ov.querySelector('#apw').addEventListener('input', e => bindMeter(e.target.value, ov.querySelector('#ameter'), ov.querySelector('#ameterl'))); }
+      });
+    }
+    function bindMeter(pw, bar, label) {
+      if (!pw) { bar.style.width = '0'; label.textContent = ''; return; }
+      const s = strengthInfo(pw); bar.style.width = s.pct + '%'; bar.style.background = s.color; label.textContent = `${s.label} (~${s.bits} bits, estimate)`;
+    }
+
+    // ---- IndexedDB (remembers the last file handle; never stores vault contents) ----
+    function idbOpen() { return new Promise((res, rej) => { const r = indexedDB.open('SecureVaultApp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+    async function idbGet(k) { try { const db = await idbOpen(); return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { return undefined; } }
+    async function idbSet(k, v) { try { const db = await idbOpen(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } }
+    async function idbDel(k) { try { const db = await idbOpen(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } }
+    async function clearLegacyUnlockPreviews() {
+      const db = await idbOpen();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('kv', 'readwrite'), req = tx.objectStore('kv').openCursor();
+          req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor) return;
+            if (typeof cursor.key === 'string' && cursor.key.startsWith('unlockWidgets:')) cursor.delete();
+            cursor.continue();
+          };
+          req.onerror = () => reject(req.error);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Legacy preview cleanup was aborted.'));
+        });
+      } finally { db.close(); }
+    }
+    // ============================================================
+    // FILE I/O
+    // ============================================================
+    const VAULT_PICKER_TYPES = [{ description: 'Vault file', accept: { 'application/octet-stream': ['.vault'] } }];
+    async function writeHandle(handle, bytes) {
+      const w = await handle.createWritable(); await w.write(bytes); await w.close();
+      const f = await handle.getFile(); const back = new Uint8Array(await f.arrayBuffer());
+      const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', bytes), crypto.subtle.digest('SHA-256', back)]);
+      if (back.length !== bytes.length || toHex(new Uint8Array(a)) !== toHex(new Uint8Array(b))) throw new Error('Write verification failed — the file on disk does not match what was saved.');
+      return f.lastModified;
+    }
+    async function ensureWritable(handle) {
+      let p = await handle.queryPermission({ mode: 'readwrite' });
+      if (p !== 'granted') p = await handle.requestPermission({ mode: 'readwrite' });
+      if (p !== 'granted') throw new Error('Permission to write the vault file was denied.');
+    }
+    function pickFileFallback() {
+      return new Promise(resolve => {
+        const input = document.createElement('input'); input.type = 'file';
+        input.onchange = async () => { const f = input.files[0]; resolve(f ? { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, handle: null, mtime: f.lastModified } : null); };
+        input.addEventListener('cancel', () => resolve(null));
+        input.click();
+      });
+    }
+    async function pickVaultFile() {
+      if (HAS_FS) {
+        try {
+          const [h] = await window.showOpenFilePicker({ types: VAULT_PICKER_TYPES, multiple: false });
+          const f = await h.getFile();
+          return { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, handle: h, mtime: f.lastModified };
+        } catch (e) { if (e.name === 'AbortError') return null; throw e; }
+      }
+      return pickFileFallback();
+    }
+    async function pickTextFile(accept) {
+      return new Promise(resolve => {
+        const input = document.createElement('input'); input.type = 'file'; if (accept) input.accept = accept;
+        input.onchange = async () => { const f = input.files[0]; resolve(f ? { text: await f.text(), name: f.name } : null); };
+        input.addEventListener('cancel', () => resolve(null));
+        input.click();
+      });
+    }
+
+    // ============================================================
+    // SAVE / STATE MACHINE
+    // ============================================================
+    const sealNow = () => sealVault(S.key, S.salt, S.iter, { v: 1, meta: S.meta, items: S.items });
+    function markDirty() {
+      S.dirty = true; if (S.saving) S.saveAgain = true;
+      if (S.handle) { clearTimeout(S.saveTimer); S.saveTimer = setTimeout(saveNow, 800); }
+      setChip(); renderBanner();
+    }
+    async function conflictDialog() {
+      return dialog({
+        title: 'File changed on disk',
+        body: `<p class="confirm-text">The vault file was modified outside this window since you opened it — possibly synced from another device.</p><div class="warning-box">Overwriting replaces whatever is in the file with what you have here. Saving a copy keeps both.</div>`,
+        actions: [{ label: 'Cancel', value: 'cancel' }, { label: 'Save a copy…', value: 'copy' }, { label: 'Overwrite file', kind: 'danger', value: 'overwrite' }]
+      });
+    }
+    async function saveNow() {
+      if (!S.unlocked || !S.handle) return;
+      if (S.saving) { S.saveAgain = true; return; }
+      clearTimeout(S.saveTimer); S.saving = true; setChip();
+      try {
+        await ensureWritable(S.handle);
+        const f0 = await S.handle.getFile();
+        if (S.fileMtime && f0.lastModified !== S.fileMtime && !S.conflictOK) {
+          const c = await conflictDialog();
+          if (c === 'copy') { await saveCopy(); S.saving = false; setChip(); return; }
+          if (c !== 'overwrite') throw new Error('Not saved — the file on disk changed. Retry, or save a copy.');
+          S.conflictOK = true;
+        }
+        const bytes = await sealNow();
+        S.fileMtime = await writeHandle(S.handle, bytes);
+        S.lastBytes = bytes; S.saveErr = null; S.conflictOK = false;
+        if (!S.saveAgain) S.dirty = false;
+      } catch (e) { S.saveErr = e.message || String(e); }
+      finally {
+        S.saving = false;
+        if (S.saveAgain) { S.saveAgain = false; S.saveTimer = setTimeout(saveNow, 100); }
+        setChip(); renderBanner();
+      }
+    }
+    async function downloadVault() {
+      const bytes = await sealNow();
+      downloadBytes(bytes, sanitizeFileName(S.meta.name) + '.vault');
+      S.lastBytes = bytes; S.dirty = false; S.saveErr = null; setChip(); renderBanner();
+      toast('✓ Vault downloaded — replace your old copy with it');
+    }
+    async function saveClick() {
+      if (!S.unlocked) return;
+      if (S.handle) { S.conflictOK = false; S.saveErr = null; await saveNow(); if (S.saveErr) toast(S.saveErr, 'err'); else toast('✓ Saved'); }
+      else await downloadVault();
+    }
+    async function saveCopy() {
+      if (!S.unlocked) return;
+      const name = sanitizeFileName(S.meta.name) + '-backup-' + new Date().toISOString().slice(0, 10) + '.vault';
+      const bytes = await sealNow();
+      try {
+        if (HAS_FS) {
+          const h = await window.showSaveFilePicker({ suggestedName: name, types: VAULT_PICKER_TYPES });
+          await writeHandle(h, bytes);
+          toast('✓ Backup copy saved to ' + h.name);
+        } else { downloadBytes(bytes, name); toast('✓ Backup copy downloaded'); }
+        S.meta.lastBackupAt = new Date().toISOString(); S.bannerDismissed = false; markDirty();
+      } catch (e) { if (e.name !== 'AbortError') toast('Backup failed: ' + e.message, 'err'); }
+    }
+    function setChip() {
+      const c = $('fileChip'); if (!c) return;
+      const have = S.unlocked || S.lockedBytes;
+      c.style.display = have ? '' : 'none'; if (!have) return;
+      let cls = 'chip', txt;
+      if (!S.unlocked) { cls += ' locked'; txt = '🔒 ' + (S.fileName || 'vault'); }
+      else if (S.saving) { cls += ' busy'; txt = 'Saving…'; }
+      else if (S.saveErr) { cls += ' error'; txt = '⚠ Not saved — click to retry'; }
+      else if (S.dirty) { cls += ' dirty'; txt = S.handle ? '● Saving soon…' : '● Unsaved — click to save'; }
+      else txt = S.handle ? '✓ Saved · ' + S.fileName : '✓ Saved';
+      c.className = cls; c.textContent = txt; c.title = S.unlocked ? 'Click to save now (Ctrl+S)' : '';
+    }
+    function setHeader(on) { ['lockBtn', 'settingsBtn', 'newBtn'].forEach(id => $(id).style.display = on ? '' : 'none'); }
+
+    // ============================================================
+    // SCREENS: welcome / create / unlock
+    // ============================================================
+    async function renderWelcome() {
+      S.unlocked = false; S.lockedBytes = null; S.handle = null; S.fileName = ''; setHeader(false); setChip();
+      const last = HAS_FS ? await idbGet('lastHandle') : null;
+      $('root').innerHTML = `<div class="center"><div class="welcome">
+        <h2>Your vault</h2>
+        <p>Store logins, notes, 2FA codes, recovery codes, and files in one encrypted file.</p>
+        <div class="wcards">
+          <button class="wcard" data-w="create"><b>Create a new vault</b><small>Choose a master password and save location</small></button>
+          <button class="wcard" data-w="open"><b>Open a vault file</b><small>Choose a .vault file or drop it on this page</small></button>
+          ${last && last.handle ? `<button class="wcard" data-w="reopen"><b>Reopen ${esc(last.name || 'last vault')}</b><small>Use the last vault opened in this browser</small></button>` : ''}
+        </div>
+        ${!HAS_FS ? `<div class="warning-box"><strong>This browser can’t write files directly.</strong> You can still use everything — but after changes you’ll click Save to download an updated vault file (use Chrome or Edge on desktop for automatic saving to the same file).</div>` : ''}
+        <div class="security-info">Vault data is never uploaded. Hosted copies use same-origin files and work offline after one HTTPS visit; keep vault.html, jsQR.js, and sw.js together.</div>
+        ${S.offlineSupportError ? `<div class="warning-box offline-error">Offline caching could not be enabled. Check that vault.html, jsQR.js, and sw.js are hosted together over HTTPS.</div>` : ''}
+      </div></div>`;
+    }
+    function renderCreate() {
+      $('root').innerHTML = `<div class="center"><div class="welcome"><div class="formcard"><h2>Create a vault</h2>
+        <div class="fg"><label>Vault name</label><input type="text" id="cName" value="My Vault" maxlength="60"></div>
+        <div class="fg"><label>Master password <span class="hint">(a long passphrase is best)</span></label><input type="password" id="cPw" autocomplete="new-password"></div>
+        <div class="meter"><div id="cMeter"></div></div><div class="meter-label" id="cMeterL"></div>
+        <div class="fg" style="margin-top:14px;"><label>Confirm master password</label><input type="password" id="cPw2" autocomplete="new-password"></div>
+        <div class="fg"><label>Key-stretching strength</label><select id="cKdf">
+          <option value="standard">Standard — 600,000 rounds (fast everywhere)</option>
+          <option value="strong" selected>Strong — 1,500,000 rounds (≈1–2 s on a laptop)</option>
+          <option value="maximum">Maximum — 3,000,000 rounds (slow on phones)</option></select></div>
+        <label class="check-row"><input type="checkbox" id="cAck"><span>I understand there is <b>no way to recover</b> a forgotten master password, and I’ll keep a backup copy of the vault file somewhere safe.</span></label>
+        <p class="err" id="cErr"></p>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;"><button class="btn" data-w="home">Back</button><button class="btn btn-primary" data-w="docreate" id="cGo">Create vault</button></div>
+      </div></div></div>`;
+      $('cPw').addEventListener('input', e => bindMeter(e.target.value, $('cMeter'), $('cMeterL')));
+      $('cName').focus();
+    }
+    async function doCreate() {
+      const err = $('cErr'), name = $('cName').value.trim() || 'My Vault', pw = $('cPw').value;
+      err.textContent = '';
+      if (pw.length < 10) return void (err.textContent = 'Use at least 10 characters — a passphrase of several words works well.');
+      if (pw !== $('cPw2').value) return void (err.textContent = 'Passwords do not match.');
+      if (!$('cAck').checked) return void (err.textContent = 'Please confirm you understand there is no password recovery.');
+      const fileName = sanitizeFileName(name) + '.vault';
+      let handle = null;
+      if (HAS_FS) {
+        try { handle = await window.showSaveFilePicker({ suggestedName: fileName, types: VAULT_PICKER_TYPES }); }
+        catch (e) { if (e.name === 'AbortError') return; throw e; }
+      }
+      const btn = $('cGo'); btn.disabled = true; btn.textContent = 'Creating…';
+      try {
+        const salt = crypto.getRandomValues(new Uint8Array(32)), iter = KDF_LEVELS[$('cKdf').value] || KDF_LEVELS.standard;
+        const key = await deriveKey(pw, salt, iter);
+        S.key = key; S.salt = salt; S.iter = iter; S.items = [];
+        S.meta = { name, createdAt: new Date().toISOString(), lastBackupAt: null, settings: { ...DEFAULT_SETTINGS } };
+        const bytes = await sealNow();
+        if (handle) { S.fileMtime = await writeHandle(handle, bytes); idbSet('lastHandle', { handle, name: handle.name }); }
+        else downloadBytes(bytes, fileName);
+        S.handle = handle; S.fileName = handle ? handle.name : fileName; S.lastBytes = bytes; S.dirty = false; S.saveErr = null;
+        enterApp();
+        if (!handle) toast('✓ Vault created and downloaded — keep that file safe');
+      } catch (e) { btn.disabled = false; btn.textContent = 'Create vault'; err.textContent = 'Could not create vault: ' + (e.message || e); S.key = null; }
+    }
+    function loadLocked(bytes, name, handle, mtime) {
+      parseHeader(bytes);
+      S.lockedBytes = bytes; S.fileName = name; S.handle = handle; S.fileMtime = mtime || 0; S.lockedDirty = false; S.lastBytes = bytes; S.dirty = false; S.saveErr = null;
+      if (handle) idbSet('lastHandle', { handle, name });
+      renderUnlock();
+    }
+    async function openFlow() {
+      try { const f = await pickVaultFile(); if (f) loadLocked(f.bytes, f.name, f.handle, f.mtime); }
+      catch (e) { toast(e.message || 'Could not open that file.', 'err'); }
+    }
+    async function reopenFlow() {
+      try {
+        const rec = await idbGet('lastHandle'); if (!rec || !rec.handle) return openFlow();
+        const p = await rec.handle.requestPermission({ mode: 'readwrite' });
+        if (p !== 'granted') throw new Error('Permission denied.');
+        const f = await rec.handle.getFile();
+        loadLocked(new Uint8Array(await f.arrayBuffer()), f.name, rec.handle, f.lastModified);
+      } catch (e) { toast('Couldn’t reopen it (' + (e.message || e) + '). Pick the file instead.', 'err'); await idbDel('lastHandle'); renderWelcome(); }
+    }
+    function renderUnlock() {
+      setHeader(false); setChip();
+      $('root').innerHTML = `<div class="center"><div class="welcome" id="unlockBox">
+        <h2>Unlock vault</h2>
+        <p><b>${esc(S.fileName)}</b>${S.lockedDirty ? '<br><span style="color:var(--warning)">Contains changes not yet saved to the file.</span>' : ''}</p>
+        <input type="password" class="lock-pw" id="unlockPw" placeholder="Master password" autocomplete="current-password">
+        <div><button class="btn btn-primary" id="unlockBtn" data-w="unlock" style="padding:12px 48px;font-size:16px;">Unlock</button></div>
+        <p class="err" id="unlockErr" style="margin-top:12px;"></p>
+        <button class="btn btn-sm" data-w="switch" style="margin-top:20px;color:var(--text-muted);border-color:transparent;">Open a different vault</button>
+      </div></div>`;
+      const p = $('unlockPw'); p.focus(); p.addEventListener('keydown', e => { if (e.key === 'Enter') doUnlock(); });
+    }
+    function unlockError(msg) {
+      const e = $('unlockErr'); if (!e) return; e.textContent = msg;
+      const b = $('unlockBox'); b.classList.add('error-shake'); setTimeout(() => b.classList.remove('error-shake'), 500);
+      const p = $('unlockPw'); p.value = ''; p.focus(); const u = $('unlockBtn'); u.disabled = false; u.textContent = 'Unlock';
+    }
+    async function doUnlock() {
+      const pw = $('unlockPw').value; if (!pw) return;
+      const wait = Math.ceil((S.nextTry - Date.now()) / 1000);
+      if (wait > 0) return unlockError(`Too many attempts — wait ${wait}s.`);
+      const btn = $('unlockBtn'); btn.disabled = true; btn.textContent = 'Unlocking…';
+      try {
+        if (S.handle && !S.lockedDirty) {
+          try { // pick up changes made on another device
+            await ensureWritable(S.handle);
+            const f = await S.handle.getFile(); S.lockedBytes = new Uint8Array(await f.arrayBuffer()); S.fileMtime = f.lastModified; S.lastBytes = S.lockedBytes;
+          } catch { }
+        }
+        const r = await openVault(S.lockedBytes, pw);
+        S.key = r.key; S.salt = r.salt; S.iter = r.iter;
+        const d = r.data || {};
+        S.meta = { name: String((d.meta && d.meta.name) || S.fileName.replace(/\.vault$/i, '')), createdAt: (d.meta && d.meta.createdAt) || new Date().toISOString(), lastBackupAt: (d.meta && d.meta.lastBackupAt) || null, settings: { ...DEFAULT_SETTINGS, ...((d.meta && d.meta.settings) || {}) } };
+        S.items = (Array.isArray(d.items) ? d.items : []).map(normItem).filter(Boolean);
+        const cutoff = Date.now() - 30 * 864e5, before = S.items.length;
+        S.items = S.items.filter(i => !i.deletedAt || new Date(i.deletedAt).getTime() > cutoff);
+        S.failCount = 0; S.nextTry = 0; S.dirty = S.lockedDirty || S.items.length !== before; S.lockedBytes = null;
+        enterApp();
+        if (S.dirty && S.handle) markDirty();
+      } catch (e) {
+        if (e.code === 'BADPW') { S.failCount++; if (S.failCount >= 5) S.nextTry = Date.now() + Math.min(3 * Math.pow(2, S.failCount - 5), 60) * 1000; }
+        unlockError(e.message || 'Could not unlock.');
+      }
+    }
+
+    // ============================================================
+    // LOCK / CLOSE
+    // ============================================================
+    async function lock() {
+      if (!S.unlocked) return;
+      closeAllDialogs();
+      try { if (S.view.editing) finishEdit(true); } catch { }
+      clearTimeout(S.saveTimer);
+      if (S.handle && S.dirty) { S.saveAgain = false; await saveNow(); }
+      let bytes = S.lastBytes;
+      if (S.dirty) { try { bytes = await sealNow(); } catch { } }
+      S.lockedBytes = bytes; S.lockedDirty = S.dirty;
+      S.unlocked = false; S.key = null; S.salt = null; S.meta = null; S.items = []; S.tcache.clear(); S.revealed.clear();
+      Object.values(S.revealTimers).forEach(clearTimeout); S.revealTimers = {}; revokeBlobs();
+      S.view = { cat: 'all', tag: null, q: '', sort: 'updated', selId: null, editing: false }; S.editSnap = null; S.saveErr = null; S.bannerDismissed = false;
+      clearTimeout(S.clipTimer); navigator.clipboard.writeText('').catch(() => { });
+      renderUnlock();
+    }
+    async function closeVault() {
+      if (S.dirty && !S.handle && !(await confirmDlg('Unsaved changes', 'This vault has changes that aren’t saved to a file. Close it anyway?', 'Close without saving'))) return;
+      closeAllDialogs(); S.unlocked = false; S.key = null; S.meta = null; S.items = []; S.lockedBytes = null; S.dirty = false; S.tcache.clear();
+      renderWelcome();
+    }
+
+    // ============================================================
+    // WORKSPACE
+    // ============================================================
+    function enterApp() {
+      S.unlocked = true; S.lastActivity = Date.now(); S.tcache.clear();
+      S.view = { cat: 'all', tag: null, q: '', sort: 'updated', selId: null, editing: false };
+      setHeader(true); setChip();
+      $('root').innerHTML = `<div class="app" id="app">
+        <nav class="side" id="side"></nav>
+        <section class="listpane"><div class="list-top"><input type="text" id="q" placeholder="Search…  ( / )" autocomplete="off">
+          <select id="sortSel" title="Sort"><option value="updated">Recent</option><option value="title">A–Z</option></select></div>
+          <div id="banner"></div><div class="list" id="list"></div></section>
+        <section class="detailpane" id="detailPane"></section></div>`;
+      renderAll(); renderBanner();
+      if (!S.items.length) toast('Vault ready — add your first item with “+ New”');
+    }
+    function renderAll() { renderSide(); renderList(); renderDetail(); }
+    const activeItems = () => S.items.filter(i => !i.deletedAt);
+    const CATS = () => [{ id: 'all', label: 'All items', icon: '🗄️' }, { id: 'fav', label: 'Favorites', icon: '⭐' }, ...Object.entries(TYPES).map(([k, t]) => ({ id: k, label: t.plural, icon: t.icon })), { id: 'trash', label: 'Trash', icon: '🗑️' }];
+    function inCat(i, c) { if (c === 'trash') return !!i.deletedAt; if (i.deletedAt) return false; if (c === 'all') return true; if (c === 'fav') return i.favorite; return i.type === c; }
+    function searchBlob(i) {
+      const T = TYPES[i.type];
+      const parts = [i.title, i.notes, i.tags.join(' '), T.label];
+      for (const f of T.fields) if (f.kind !== 'secret') parts.push(i.fields[f.k]);
+      for (const c of i.custom) { parts.push(c.label); if (!c.hidden) parts.push(c.value); }
+      for (const a of i.attachments) parts.push(a.name);
+      return parts.join('\n').toLowerCase();
+    }
+    function visibleItems() {
+      const v = S.view, q = v.q.toLowerCase().trim();
+      let list = S.items.filter(i => inCat(i, v.cat) && (!v.tag || i.tags.includes(v.tag)) && (!q || searchBlob(i).includes(q)));
+      list.sort(v.sort === 'title' ? (a, b) => (a.title || '~').localeCompare(b.title || '~', undefined, { sensitivity: 'base' }) : (a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+      return list;
+    }
+    function renderSide() {
+      const side = $('side'); if (!side) return;
+      const counts = {}; for (const c of CATS()) counts[c.id] = S.items.filter(i => inCat(i, c.id)).length;
+      const tags = [...new Set(activeItems().flatMap(i => i.tags))].sort();
+      side.innerHTML = CATS().map(c => `<button class="cat ${S.view.cat === c.id && !S.view.tag ? 'active' : ''}" data-cat="${c.id}"><span>${c.icon}</span>${esc(c.label)}<span class="n">${counts[c.id] || ''}</span></button>`).join('') +
+        (tags.length ? `<div class="side-h">Tags</div>` + tags.map(t => `<button class="cat tagc ${S.view.tag === t ? 'active' : ''}" data-tag="${esc(t)}"><span>#</span>${esc(t)}</button>`).join('') : '');
+    }
+    function subtitle(i) {
+      const f = i.fields;
+      switch (i.type) {
+        case 'login': return f.username || (safeUrl(f.url) ? new URL(safeUrl(f.url)).hostname : '') || '';
+        case 'totp': return f.account || '';
+        case 'note': return (i.notes.split('\n').find(l => l.trim()) || '').replace(/^#+\s*/, '').slice(0, 80);
+        case 'recovery': return i.codes.length ? `${i.codes.filter(c => !c.used).length} of ${i.codes.length} codes left` : (f.service || '');
+        case 'card': return f.number ? '•••• ' + f.number.replace(/\D/g, '').slice(-4) : (f.holder || '');
+        case 'file': return i.attachments.length ? `${i.attachments.length} file${i.attachments.length > 1 ? 's' : ''}` : '';
+        default: return i.custom.length ? `${i.custom.length} field${i.custom.length > 1 ? 's' : ''}` : '';
+      }
+    }
+    function renderList() {
+      const list = $('list'); if (!list) return;
+      const items = visibleItems();
+      const head = S.view.cat === 'trash' && items.length ? `<button class="btn btn-sm btn-danger" data-act="emptytrash" style="align-self:flex-end;">Empty trash</button>` : '';
+      list.innerHTML = head + (items.length ? items.map(i => `<div class="row ${i.id === S.view.selId ? 'sel' : ''}" data-id="${esc(i.id)}">
+          <div class="ico">${TYPES[i.type].icon}</div>
+          <div class="rbody"><div class="rt"><span class="rt-name">${esc(i.title || 'Untitled')}</span>${i.favorite ? '<span class="star" title="Favorite">★</span>' : ''}</div><div class="rs">${esc(subtitle(i))}</div></div>
+          ${totpParamsOf(i) && i.type === 'totp' ? `<div class="rcode" data-tc="${esc(i.id)}"></div>` : ''}</div>`).join('')
+        : `<div class="list-empty">${S.items.length ? (S.view.q ? 'Nothing matches your search.' : 'Nothing here yet.') : 'Your vault is empty.<br>Click <b>+ New</b> to add a login, note, 2FA code, recovery codes or a file.'}</div>`);
+      updateTotpUI();
+    }
+    function renderBanner() {
+      const b = $('banner'); if (!b || !S.unlocked) return;
+      let h = '';
+      const days = S.meta.settings.backupDays, last = S.meta.lastBackupAt;
+      if (activeItems().length && days > 0 && !S.bannerDismissed) {
+        const age = last ? (Date.now() - new Date(last)) / 864e5 : Infinity;
+        if (age > days) h += `<div class="banner warn"><span>${last ? `Your last backup copy is ${Math.floor(age)} days old.` : 'You haven’t saved a backup copy yet.'} Keep one on a second drive.</span><button class="btn btn-sm" data-b="copy">Save copy</button><button class="btn btn-sm" data-b="dismiss" title="Hide for now">✕</button></div>`;
+      }
+      if (!S.handle && S.dirty) h += `<div class="banner info"><span>Unsaved changes — click Save to download the updated vault file.</span><button class="btn btn-sm btn-primary" data-b="save">Save</button></div>`;
+      if (S.saveErr) h += `<div class="banner danger"><span>⚠ ${esc(S.saveErr)}</span><button class="btn btn-sm" data-b="save">Retry</button><button class="btn btn-sm" data-b="copy">Save copy</button></div>`;
+      b.innerHTML = h;
+    }
+
+    // ---- detail rendering ----
+    const selItem = () => S.items.find(i => i.id === S.view.selId) || null;
+    function revokeBlobs() { S.blobUrls.forEach(u => URL.revokeObjectURL(u)); S.blobUrls = []; }
+    function renderDetail() {
+      const p = $('detailPane'); if (!p) return;
+      const it = selItem();
+      $('app').classList.toggle('show-detail', !!it);
+      if (!it) {
+        p.innerHTML = `<div class="detail-empty"><h2>${S.items.length ? 'Select an item' : 'Start your vault'}</h2><p>Shortcuts: <b>/</b> search · <b>Ctrl+S</b> save · <b>Ctrl+L</b> lock</p><button class="btn btn-primary" data-act="new">+ New item</button></div>`;
+        return;
+      }
+      p.innerHTML = S.view.editing && !it.deletedAt ? editHTML(it) : viewHTML(it);
+      updateTotpUI();
+      if (S.view.editing) { const t = p.querySelector('[data-f="title"]'); if (t && !it.title) t.focus(); }
+    }
+    const frow = (label, val, acts) => `<div class="frow"><div class="flabel">${esc(label)}</div><div class="fval">${val}</div><div class="fact">${acts || ''}</div></div>`;
+    const ib = (act, attrs, icon, title) => `<button class="btn btn-icon btn-sm" data-act="${act}" ${attrs || ''} title="${title || ''}">${icon}</button>`;
+    function secretRow(label, value, tok, copyAttrs) {
+      const shown = S.revealed.has(tok);
+      return frow(label, shown ? `<span class="mono">${esc(value)}</span>` : '<span class="mask">••••••••••••</span>', ib('reveal', `data-tok="${esc(tok)}"`, shown ? '🙈' : '👁', shown ? 'Hide' : 'Reveal') + ib('copy', copyAttrs, '📋', 'Copy'));
+    }
+    function totpBlock(label) {
+      return `<div class="totp-block"><div class="totp-lab">${esc(label)}</div><div class="code-display"><div class="totp-code" id="dCode" data-act="copytotp" title="Click to copy">------</div>
+        <svg class="timer-ring" viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="progress" id="dRing" cx="22" cy="22" r="18" stroke-dasharray="113.097" stroke-dashoffset="0"/><text x="22" y="26" text-anchor="middle" id="dTimer"></text></svg></div></div>`;
+    }
+    function viewHTML(it) {
+      const T = TYPES[it.type], trash = !!it.deletedAt;
+      let h = `<div class="detail"><div class="d-head"><button class="btn btn-icon back-btn" data-act="back" title="Back">←</button>
+        <div class="d-title"><h2>${esc(it.title || 'Untitled')}</h2><span class="d-type">${T.label}${trash ? ' · in Trash' : ''}</span></div><div class="d-actions">`;
+      h += trash ? `<button class="btn" data-act="restore">↩ Restore</button><button class="btn btn-danger" data-act="purge">Delete forever</button>`
+        : `<button class="btn btn-icon ${it.favorite ? 'active' : ''}" data-act="fav" title="Favorite">${it.favorite ? '★' : '☆'}</button><button class="btn" data-act="edit">✏️ Edit</button><button class="btn btn-icon btn-danger" data-act="del" title="Move to Trash">🗑️</button>`;
+      h += `</div></div>`;
+      if (totpParamsOf(it)) h += totpBlock(it.type === 'totp' ? 'One-time code' : '2FA code');
+      let rows = '';
+      for (const f of T.fields) {
+        const v = it.fields[f.k]; if (!v) continue;
+        if (it.type === 'totp' && (f.kind === 'select' || f.kind === 'number')) continue;
+        if (f.kind === 'secret') rows += secretRow(f.l, v, 'f:' + f.k, `data-k="${f.k}"`);
+        else if (f.kind === 'url') { const u = safeUrl(v); rows += frow(f.l, u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v), ib('copy', `data-k="${f.k}"`, '📋', 'Copy')); }
+        else rows += frow(f.l, esc(v), ib('copy', `data-k="${f.k}"`, '📋', 'Copy'));
+      }
+      if (it.type === 'totp') rows += frow('Parameters', esc(`${it.fields.algorithm} · ${it.fields.digits} digits · ${it.fields.period}s`));
+      it.custom.forEach((c, i) => { rows += c.hidden ? secretRow(c.label || 'Field', c.value, 'c:' + i, `data-ci="${i}"`) : frow(c.label || 'Field', esc(c.value), ib('copy', `data-ci="${i}"`, '📋', 'Copy')); });
+      h += rows;
+      if (T.codes && it.codes.length) {
+        const shown = S.revealed.has('codes'), left = it.codes.filter(c => !c.used).length;
+        h += `<div class="rc"><div class="rc-head"><b>Recovery codes</b><span class="cnt">${left} of ${it.codes.length} unused</span>
+          <button class="btn btn-sm" data-act="revealcodes">${shown ? '🙈 Hide' : '👁 Reveal'}</button><button class="btn btn-sm" data-act="copyunused">Copy unused</button><button class="btn btn-sm" data-act="resetcodes">Reset</button></div>
+          <div class="rc-list ${shown ? '' : 'blur'}">${it.codes.map((c, i) => `<label class="rc-item ${c.used ? 'used' : ''}"><input type="checkbox" data-act="codeused" data-i="${i}" ${c.used ? 'checked' : ''} title="Mark as used"><span class="mono">${esc(c.c)}</span>${ib('copycode', `data-i="${i}"`, '📋', 'Copy')}</label>`).join('')}</div></div>`;
+      }
+      if (it.notes.trim()) h += `<div class="sec-title">Notes</div><div class="md">${renderMD(it.notes)}</div>`;
+      if (it.attachments.length) {
+        h += `<div class="sec-title">Attachments</div>` + it.attachments.map((a, i) => `<div class="att"><div class="ico">${/^image\//.test(a.type) ? '🖼️' : /pdf/.test(a.type) ? '📕' : '📄'}</div><div class="an">${esc(a.name)}<div class="as">${fmtSize(a.size)} · ${esc(a.type)}</div></div>
+          ${/^image\//.test(a.type) ? `<button class="btn btn-sm" data-act="preview" data-i="${i}">Preview</button>` : ''}<button class="btn btn-sm" data-act="download" data-i="${i}">⬇ Save</button></div>`).join('');
+      }
+      if (it.tags.length) h += `<div class="tagrow">${it.tags.map(t => `<span class="tagpill">#${esc(t)}</span>`).join('')}</div>`;
+      if (it.history.length) {
+        h += `<details class="hist"><summary>History (${it.history.length} previous value${it.history.length > 1 ? 's' : ''})</summary>` +
+          it.history.map((x, i) => secretRow(`${x.label || x.field} · ${new Date(x.at).toLocaleDateString()}`, x.value, 'h:' + i, `data-hi="${i}"`)).join('') + `</details>`;
+      }
+      h += `<div class="meta-foot">Created ${esc(fmtDT(it.createdAt))}<br>Modified ${esc(fmtDT(it.updatedAt))}${trash ? '<br>Deleted ' + esc(fmtDT(it.deletedAt)) + ' (removed automatically after 30 days)' : ''}</div></div>`;
+      return h;
+    }
+    function fieldInput(it, f) {
+      const v = it.fields[f.k] || '';
+      let input;
+      if (f.kind === 'secret') input = `<div class="inwrap"><input type="password" data-f="${f.k}" value="${esc(v)}" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn btn-icon btn-sm" data-act="toggleinput" title="Show / hide">👁</button>${f.gen ? `<button class="btn btn-icon btn-sm" data-act="gen" data-k="${f.k}" title="Generate password">🎲</button>` : ''}${f.scan ? `<button class="btn btn-icon btn-sm" data-act="scan" data-k="${f.k}" title="Scan / paste QR or link">📷</button>` : ''}</div>`;
+      else if (f.kind === 'select') input = `<select data-f="${f.k}">${f.options.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      else if (f.kind === 'number') input = `<input type="number" data-f="${f.k}" value="${esc(v)}" min="5" max="300">`;
+      else input = `<input type="${f.kind === 'url' ? 'text' : 'text'}" data-f="${f.k}" value="${esc(v)}" autocomplete="off" spellcheck="false">`;
+      return `<div class="fg"><label>${esc(f.l)}</label>${input}</div>`;
+    }
+    function editHTML(it) {
+      const T = TYPES[it.type];
+      let h = `<div class="detail"><div class="d-head"><button class="btn btn-icon back-btn" data-act="done" title="Done">←</button><div class="d-title"><h2>${it.title ? 'Edit item' : 'New ' + esc(T.label.toLowerCase())}</h2><span class="d-type">Changes save automatically</span></div>
+        <div class="d-actions"><button class="btn btn-primary" data-act="done">Done</button></div></div><div class="form">`;
+      h += `<div class="fg"><label>Title</label><input type="text" data-f="title" value="${esc(it.title)}" maxlength="300" placeholder="${it.type === 'login' ? 'e.g. GitHub' : it.type === 'totp' ? 'e.g. Google' : 'Name this item'}" autocomplete="off"></div>`;
+      for (const f of T.fields) h += fieldInput(it, f);
+      if (T.codes) h += `<div class="fg"><label>Recovery codes <span class="hint">(one per line — paste the whole list)</span></label><textarea data-f="codes" class="mono" spellcheck="false">${esc(it.codes.map(c => c.c).join('\n'))}</textarea></div>`;
+      h += `<div class="fg"><label>Extra fields</label>${it.custom.map((c, i) => `<div class="crow"><input type="text" data-c="${i}" data-p="label" value="${esc(c.label)}" placeholder="Label"><input type="text" data-c="${i}" data-p="value" value="${esc(c.value)}" placeholder="Value" spellcheck="false"><label><input type="checkbox" data-c="${i}" data-p="hidden" ${c.hidden ? 'checked' : ''}>hide</label>${ib('rmcustom', `data-i="${i}"`, '✕', 'Remove')}</div>`).join('')}<button class="btn btn-sm" data-act="addcustom">+ Add field</button></div>`;
+      h += `<div class="fg"><label>Notes <span class="hint">(Markdown supported)</span></label><textarea data-f="notes" class="${it.type === 'note' ? 'tall' : ''}">${esc(it.notes)}</textarea></div>`;
+      h += `<div class="fg"><label>Attachments <span class="hint">(up to ${MAX_ATTACH / 1048576} MB each, stored encrypted inside the vault)</span></label>${it.attachments.map((a, i) => `<div class="att"><div class="an">${esc(a.name)}<div class="as">${fmtSize(a.size)}</div></div>${ib('rmatt', `data-i="${i}"`, '✕', 'Remove')}</div>`).join('')}<button class="btn btn-sm" data-act="addatt">📎 Add file</button><input type="file" id="attInput" multiple style="display:none"></div>`;
+      h += `<div class="fg"><label>Tags <span class="hint">(comma separated)</span></label><input type="text" data-f="tags" value="${esc(it.tags.join(', '))}" placeholder="work, finance" autocomplete="off"></div></div></div>`;
+      return h;
+    }
+
+    // ---- TOTP live updates ----
+    async function totpFor(p) {
+      const counter = Math.floor(Date.now() / 1000 / p.period), key = [p.secret, p.algorithm, p.digits, p.period].join('|'), c = S.tcache.get(key);
+      if (c && c.counter === counter) return c.code;
+      const code = await genTOTP(p.secret, p.algorithm, p.digits, p.period); S.tcache.set(key, { counter, code }); return code;
+    }
+    async function updateTotpUI() {
+      if (!S.unlocked || S.tickBusy) return; S.tickBusy = true;
+      try {
+        const now = Math.floor(Date.now() / 1000), byId = new Map(S.items.map(i => [i.id, i]));
+        for (const el of document.querySelectorAll('[data-tc]')) {
+          const it = byId.get(el.dataset.tc), p = it && totpParamsOf(it); if (!p) { el.textContent = ''; continue; }
+          const code = await totpFor(p); el.textContent = fmtCode(code); el.dataset.code = code; el.classList.toggle('expiring', p.period - (now % p.period) <= 5);
+        }
+        const d = $('dCode'), it = selItem();
+        if (d && it) {
+          const p = totpParamsOf(it);
+          if (p) {
+            const code = await totpFor(p), left = p.period - (now % p.period), ring = $('dRing');
+            d.textContent = fmtCode(code); d.dataset.code = code; d.classList.toggle('expiring', left <= 5);
+            ring.style.strokeDashoffset = 113.097 * (1 - left / p.period); ring.classList.toggle('expiring', left <= 5); $('dTimer').textContent = left;
+          }
+        }
+      } finally { S.tickBusy = false; }
+    }
+
+    // ============================================================
+    // ITEM ACTIONS
+    // ============================================================
+    function touch(it) { it.updatedAt = new Date().toISOString(); markDirty(); if (!S._lr) { S._lr = requestAnimationFrame(() => { S._lr = 0; renderList(); renderSide(); }); } }
+    function selectItem(id) {
+      if (S.view.editing) finishEdit(); S.view.selId = id; S.view.editing = false; S.revealed.clear(); renderList(); renderDetail();
+    }
+    function enterEdit() {
+      const it = selItem(); if (!it) return;
+      S.view.editing = true; S.editSnap = {}; for (const f of TYPES[it.type].fields) if (f.kind === 'secret') S.editSnap[f.k] = it.fields[f.k] || '';
+      renderDetail();
+    }
+    function finishEdit(silent) {
+      const it = selItem(); if (!it || !S.view.editing) { S.view.editing = false; return; }
+      S.view.editing = false;
+      if (isBlankItem(it)) { S.items = S.items.filter(i => i.id !== it.id); S.view.selId = null; if (!silent) { renderAll(); } return; }
+      const T = TYPES[it.type], snap = S.editSnap || {}; let changed = false;
+      for (const f of T.fields) {
+        if (f.kind === 'secret' && snap[f.k] && snap[f.k] !== it.fields[f.k]) { it.history.unshift({ field: f.k, label: f.l, value: snap[f.k], at: new Date().toISOString() }); changed = true; }
+        if (f.k === 'secret' || (f.k === 'totp' && !/^otpauth:/i.test(it.fields.totp || ''))) { const n = (it.fields[f.k] || '').replace(/[\s-]+/g, '').toUpperCase(); if (n !== it.fields[f.k]) { it.fields[f.k] = n; changed = true; } }
+        if (f.k === 'period') { const p = parseInt(it.fields.period); const c = isNaN(p) ? 30 : Math.min(300, Math.max(5, p)); if (String(c) !== it.fields.period) { it.fields.period = String(c); changed = true; } }
+      }
+      it.history = it.history.slice(0, 20);
+      if (it.type === 'totp' && it.fields.secret && !validB32(it.fields.secret) && !silent) toast('That secret key doesn’t look like valid Base32 — codes won’t generate.', 'err');
+      if (changed) touch(it);
+      S.editSnap = null; if (!silent) { renderAll(); }
+    }
+    function createItem(type) {
+      if (S.view.editing) finishEdit();
+      const it = mkItem(type);
+      if (S.view.tag) it.tags = [S.view.tag];
+      if (S.view.cat === 'fav') it.favorite = true;
+      S.items.push(it); S.view.selId = it.id; S.revealed.clear();
+      if (S.view.cat !== 'all' && S.view.cat !== 'fav' && S.view.cat !== type) S.view.cat = 'all';
+      S.view.q = ''; if ($('q')) $('q').value = '';
+      enterEdit(); renderSide(); renderList();
+    }
+    async function newItemDialog() {
+      if (!S.unlocked) return;
+      const body = `<div class="typegrid">${Object.entries(TYPES).map(([k, t]) => `<button class="typebtn" data-t="${k}"><span>${t.icon}</span>${esc(t.label)}</button>`).join('')}</div>`;
+      let chosen = null;
+      await dialog({ title: 'New item', body, actions: [{ label: 'Cancel', value: null }], onMount: ov => ov.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { chosen = b.dataset.t; ov.closeDialog(chosen); } }) });
+      if (chosen) createItem(chosen);
+    }
+    function revealToggle(tok) {
+      if (S.revealed.has(tok)) { S.revealed.delete(tok); clearTimeout(S.revealTimers[tok]); }
+      else { S.revealed.add(tok); clearTimeout(S.revealTimers[tok]); S.revealTimers[tok] = setTimeout(() => { S.revealed.delete(tok); if (S.unlocked && !S.view.editing) renderDetail(); }, 20000); }
+      renderDetail();
+    }
+    function addAttachments(files) {
+      const it = selItem(); if (!it) return;
+      let pending = files.length;
+      for (const f of files) {
+        if (f.size > MAX_ATTACH) { toast(`“${f.name}” is larger than ${MAX_ATTACH / 1048576} MB.`, 'err'); if (!--pending) renderDetail(); continue; }
+        f.arrayBuffer().then(buf => {
+          it.attachments.push({ id: newId(), name: f.name, type: f.type || 'application/octet-stream', size: f.size, data: bytesToB64(new Uint8Array(buf)) });
+          touch(it);
+        }).catch(() => toast('Could not read ' + f.name, 'err')).finally(() => { if (!--pending) renderDetail(); });
+      }
+    }
+    function totalSize() { return S.items.reduce((n, i) => n + i.attachments.reduce((m, a) => m + (a.data.length * 3 / 4), 0), 0); }
+
+    async function handleDetailClick(e) {
+      const el = e.target.closest('[data-act]'); if (!el) return;
+      const act = el.dataset.act, it = selItem(); const D = el.dataset;
+      if (act === 'new') return newItemDialog();
+      if (!it) return;
+      const T = TYPES[it.type];
+      switch (act) {
+        case 'back': if (S.view.editing) finishEdit(); S.view.selId = null; S.view.editing = false; S.revealed.clear(); renderAll(); break;
+        case 'fav': it.favorite = !it.favorite; touch(it); renderDetail(); break;
+        case 'edit': enterEdit(); break;
+        case 'done': finishEdit(); break;
+        case 'del': it.deletedAt = new Date().toISOString(); touch(it); S.view.selId = null; renderAll(); toast('Moved to Trash — restore it within 30 days'); break;
+        case 'restore': it.deletedAt = null; touch(it); S.view.selId = null; renderAll(); toast('✓ Restored'); break;
+        case 'purge':
+          if (await confirmDlg('Delete forever', `Permanently delete “${esc(it.title || 'Untitled')}”? This can’t be undone.`, 'Delete forever')) { S.items = S.items.filter(i => i.id !== it.id); S.view.selId = null; markDirty(); renderAll(); }
+          break;
+        case 'copy': { const v = D.ci !== undefined ? it.custom[+D.ci].value : D.hi !== undefined ? it.history[+D.hi].value : it.fields[D.k]; copyText(v, 'Copied'); break; }
+        case 'reveal': revealToggle(D.tok); break;
+        case 'copytotp': { const d = $('dCode'); if (d && d.dataset.code) copyText(d.dataset.code, 'Code copied'); break; }
+        case 'revealcodes': revealToggle('codes'); break;
+        case 'copycode': copyText(it.codes[+D.i].c, 'Code copied'); break;
+        case 'copyunused': copyText(it.codes.filter(c => !c.used).map(c => c.c).join('\n'), 'Unused codes copied'); break;
+        case 'resetcodes': it.codes.forEach(c => c.used = false); touch(it); renderDetail(); break;
+        case 'codeused': it.codes[+D.i].used = el.checked; touch(it); el.closest('.rc-item').classList.toggle('used', el.checked); { const cnt = document.querySelector('.rc .cnt'); if (cnt) cnt.textContent = `${it.codes.filter(c => !c.used).length} of ${it.codes.length} unused`; } break;
+        case 'download': { const a = it.attachments[+D.i]; downloadBytes(b64ToBytes(a.data), a.name, a.type); break; }
+        case 'preview': {
+          const a = it.attachments[+D.i], url = URL.createObjectURL(new Blob([b64ToBytes(a.data)], { type: a.type }));
+          dialog({ title: a.name, wide: true, body: `<img class="preview-img" src="${url}" alt="${esc(a.name)}">`, onClose: () => URL.revokeObjectURL(url) }); break;
+        }
+        case 'toggleinput': { const inp = el.parentElement.querySelector('input'); inp.type = inp.type === 'password' ? 'text' : 'password'; break; }
+        case 'addcustom': it.custom.push({ label: '', value: '', hidden: false }); touch(it); renderDetail(); { const rows = document.querySelectorAll('.crow'); const last = rows[rows.length - 1]; if (last) last.querySelector('input').focus(); } break;
+        case 'rmcustom': it.custom.splice(+D.i, 1); touch(it); renderDetail(); break;
+        case 'addatt': { const inp = $('attInput'); inp.onchange = () => { addAttachments([...inp.files]); inp.value = ''; }; inp.click(); break; }
+        case 'rmatt': it.attachments.splice(+D.i, 1); touch(it); renderDetail(); break;
+        case 'gen': { const pw = await generatorDialog(); if (pw) { it.fields[D.k] = pw; touch(it); renderDetail(); toast('✓ Password filled in'); } break; }
+        case 'scan': {
+          const p = await scanDialog(); if (!p) break;
+          if (it.type === 'totp') { it.fields.secret = p.secret; it.fields.algorithm = p.algorithm; it.fields.digits = String(p.digits); it.fields.period = String(p.period); if (!it.fields.account && p.account) it.fields.account = p.account; if (!it.title) it.title = p.title || ''; }
+          else { it.fields.totp = buildTotpField(p); if (!it.title) it.title = p.title || ''; if (!it.fields.username && p.account) it.fields.username = p.account; }
+          touch(it); renderDetail(); toast('✓ 2FA details filled in'); break;
+        }
+      }
+    }
+
+    // ============================================================
+    // GENERATOR / QR SCAN DIALOGS
+    // ============================================================
+    function generatorDialog() {
+      let current = '';
+      return dialog({
+        title: 'Password generator',
+        body: `<div class="genout" id="gOut"></div>
+          <div class="fg"><label>Length: <b id="gLenV">20</b></label><input type="range" id="gLen" min="8" max="64" value="20" style="width:100%"></div>
+          <div class="genopts"><label><input type="checkbox" id="gLo" checked>a–z</label><label><input type="checkbox" id="gUp" checked>A–Z</label><label><input type="checkbox" id="gDi" checked>0–9</label><label><input type="checkbox" id="gSy" checked>Symbols</label><label style="grid-column:1/3"><input type="checkbox" id="gAm">Avoid look-alike characters (Il1O0)</label></div>
+          <div class="meter" style="margin-top:14px"><div id="gM"></div></div><div class="meter-label" id="gML"></div>`,
+        actions: [{ label: 'Cancel', value: null }, { label: '↻ Regenerate', value: undefined, fn: ov => { ov.regen(); return false; } }, { label: 'Use this password', kind: 'primary', fn: () => current }],
+        onMount: ov => {
+          const q = s => ov.querySelector(s);
+          ov.regen = () => { current = genPassword({ length: +q('#gLen').value, lower: q('#gLo').checked, upper: q('#gUp').checked, digits: q('#gDi').checked, symbols: q('#gSy').checked, noAmbig: q('#gAm').checked }); q('#gOut').textContent = current; q('#gLenV').textContent = q('#gLen').value; bindMeter(current, q('#gM'), q('#gML')); };
+          ov.addEventListener('input', () => ov.regen()); ov.regen();
+        }
+      });
+    }
+    function parseAnyOtp(text) {
+      text = text.trim();
+      if (/^otpauth-migration:/i.test(text)) throw new Error('That’s a multi-account export. Use Settings → Import → “Authenticator export link” for it.');
+      if (/^otpauth:/i.test(text)) return parseOtpAuth(text);
+      const secret = text.replace(/[\s-]+/g, '').toUpperCase();
+      if (!validB32(secret)) throw new Error('That doesn’t look like an otpauth:// link or a Base32 secret.');
+      return { title: '', account: '', secret, algorithm: 'SHA-1', digits: 6, period: 30 };
+    }
+    async function decodeQRBitmap(src) {
+      if ('BarcodeDetector' in window) {
+        try {
+          const r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(src);
+          if (r.length) return r[0].rawValue;
+        } catch { }
+      }
+      if (typeof window.jsQR !== 'function') throw new Error('The offline QR decoder is missing. Keep jsQR.js beside vault.html, or paste the otpauth:// link or secret key instead.');
+      const width = src.width || src.videoWidth, height = src.height || src.videoHeight;
+      if (!width || !height) return null;
+      const scale = Math.min(1, 1600 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Could not prepare this image for QR scanning.');
+      ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+      return result ? result.data : null;
+    }
+    function scanDialog() {
+      let stream = null, timer = null;
+      const stop = () => { if (timer) clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+      return dialog({
+        title: 'Add 2FA details', onClose: stop, actions: [{ label: 'Cancel', value: null }],
+        body: `<div class="fg"><label>Paste an otpauth:// link or secret key</label><div class="inwrap"><input type="text" id="sPaste" autocomplete="off" spellcheck="false" placeholder="otpauth://totp/…  or  JBSWY3DPEHPK3PXP"><button class="btn btn-primary btn-sm" id="sUse">Use</button></div></div>
+          <div class="divider">— or —</div>
+          <div class="fg"><label>Upload a screenshot / photo of the QR code</label><input type="file" id="sFile" accept="image/*" class="inp"><small>QR scanning runs locally and works offline.</small></div>
+          <div class="fg"><button class="btn" id="sCam">📸 Scan with camera</button></div>
+          <div class="qrbox" id="sBox"><video id="sVid" playsinline muted></video></div><p class="err" id="sErr"></p>`,
+        onMount: ov => {
+          const q = s => ov.querySelector(s), fail = m => { q('#sErr').textContent = m; };
+          const accept = text => { try { const p = parseAnyOtp(text); ov.closeDialog(p); } catch (e) { fail(e.message); } };
+          q('#sUse').onclick = () => accept(q('#sPaste').value);
+          q('#sPaste').addEventListener('keydown', e => { if (e.key === 'Enter') { e.stopPropagation(); accept(q('#sPaste').value); } });
+          q('#sFile').onchange = async e => {
+            const f = e.target.files[0]; if (!f) return; fail('');
+            try { const bmp = await createImageBitmap(f); const txt = await decodeQRBitmap(bmp); if (!txt) return fail('No QR code found in that image.'); accept(txt); } catch (er) { fail(er.message); }
+          };
+          q('#sCam').onclick = async () => {
+            fail('');
+            try {
+              if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera access is unavailable here. Upload a QR image instead.');
+              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+              const v = q('#sVid'); v.srcObject = stream; q('#sBox').style.display = 'block'; await v.play();
+              let scanning = false;
+              timer = setInterval(async () => {
+                if (scanning) return; scanning = true;
+                try { const t = await decodeQRBitmap(v); if (t) { stop(); accept(t); } }
+                catch (er) { stop(); fail(er.message || 'Could not scan this QR code.'); }
+                finally { scanning = false; }
+              }, 300);
+            } catch (er) { fail(er.message || 'Camera unavailable.'); }
+          };
+        }
+      });
+    }
+
+    // ============================================================
+    // IMPORT / SETTINGS
+    // ============================================================
+    function addImported(items, label) {
+      const keyOf = i => i.type === 'totp' ? 't|' + i.fields.secret : i.type === 'login' ? ['l', i.title, i.fields.username, i.fields.url].join('|') : ['n', i.title, i.notes].join('|');
+      const have = new Set(S.items.filter(i => !i.deletedAt).map(keyOf)); let n = 0, skipped = 0;
+      for (const it of items) { if (have.has(keyOf(it))) { skipped++; continue; } have.add(keyOf(it)); S.items.push(it); n++; }
+      if (n) markDirty(); renderAll();
+      toast(`✓ Imported ${n} ${label}${skipped ? ` (${skipped} duplicates skipped)` : ''}`);
+    }
+    async function importDialog() {
+      const body = `<p class="confirm-text">Bring in data from elsewhere. Duplicates are skipped.</p>
+        <div class="setting-row"><div class="setting-label"><h4>Old Authenticator app backup</h4><p>The .json from Settings → Export in the old app</p></div><button class="btn btn-sm" data-i="auth">Choose file</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>otpauth:// links</h4><p>Paste one or many (one per line)</p></div><button class="btn btn-sm" data-i="links">Paste</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Authenticator export link</h4><p>otpauth-migration:// from Google Authenticator</p></div><button class="btn btn-sm" data-i="mig">Paste</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Logins from CSV</h4><p>Bitwarden, Chrome, 1Password, etc.</p></div><button class="btn btn-sm" data-i="csv">Choose file</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Secure Notes encrypted backup</h4><p>From the earlier notes app</p></div><button class="btn btn-sm" data-i="notes">Choose file</button></div>
+        <div class="warning-box">CSV and plain-JSON files hold your secrets <b>unencrypted</b>. Delete them (and empty your recycle bin) after importing.</div>`;
+      await dialog({
+        title: 'Import', body, onMount: ov => ov.addEventListener('click', async e => {
+          const b = e.target.closest('[data-i]'); if (!b) return; const k = b.dataset.i;
+          try {
+            if (k === 'auth') { const f = await pickTextFile('.json,application/json'); if (!f) return; const items = authBackupToItems(JSON.parse(f.text)); ov.closeDialog(); addImported(items, '2FA accounts'); }
+            else if (k === 'links' || k === 'mig') {
+              const r = await dialog({ title: k === 'mig' ? 'Paste export link' : 'Paste links', body: `<div class="fg"><textarea id="pl" class="mono" style="min-height:140px" placeholder="${k === 'mig' ? 'otpauth-migration://offline?data=…' : 'otpauth://totp/…'}"></textarea></div><p class="err" id="ple"></p>`, actions: [{ label: 'Cancel', value: null }, { label: 'Import', kind: 'primary', fn: o => { const v = o.querySelector('#pl').value.trim(); if (!v) { o.querySelector('#ple').textContent = 'Paste something first.'; return false; } return v; } }] });
+              if (!r) return; const items = [];
+              for (const line of r.split(/\s+/).filter(Boolean)) { if (/^otpauth-migration:/i.test(line)) parseMigration(line).forEach(p => items.push(totpItemFrom(p))); else { const p = parseOtpAuth(line); if (p) items.push(totpItemFrom(p)); } }
+              if (!items.length) throw new Error('No usable 2FA accounts found.'); ov.closeDialog(); addImported(items, '2FA accounts');
+            }
+            else if (k === 'csv') { const f = await pickTextFile('.csv,text/csv'); if (!f) return; const items = csvToItems(f.text); if (!items.length) throw new Error('No rows found in that CSV.'); ov.closeDialog(); addImported(items, 'items'); }
+            else if (k === 'notes') {
+              const f = await pickTextFile('.json,application/json'); if (!f) return; const obj = JSON.parse(f.text);
+              const pw = await askPassword({ title: 'Backup password', desc: 'Enter the password you chose when you exported that backup.', ok: 'Decrypt' }); if (!pw) return;
+              const items = await legacyNotesToItems(obj, pw); ov.closeDialog(); addImported(items, 'notes');
+            }
+          } catch (er) { toast(er.message || 'Import failed.', 'err'); }
+        })
+      });
+    }
+    async function exportPlain() {
+      if (!(await confirmDlg('Export unencrypted copy', 'This writes <b>all your secrets in plain text</b> to a file anyone can read. Only do this to move data to another app, and delete the file afterwards.', 'Export unencrypted'))) return;
+      const data = JSON.stringify({ exportedAt: new Date().toISOString(), items: activeItems() }, null, 2);
+      downloadBytes(TE.encode(data), 'vault-UNENCRYPTED-export-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json');
+    }
+    async function changePasswordDialog() {
+      const r = await dialog({
+        title: 'Change master password',
+        body: `<div class="fg"><label>Current password</label><input type="password" id="cp0" autocomplete="off"></div>
+          <div class="fg"><label>New password</label><input type="password" id="cp1" autocomplete="new-password"></div><div class="meter"><div id="cpm"></div></div><div class="meter-label" id="cpml"></div>
+          <div class="fg" style="margin-top:14px"><label>Confirm new password</label><input type="password" id="cp2" autocomplete="new-password"></div>
+          <div class="fg"><label>Key-stretching strength</label><select id="cpk"><option value="standard">Standard — 600,000 rounds</option><option value="strong" ${S.iter >= KDF_LEVELS.strong && S.iter < KDF_LEVELS.maximum ? 'selected' : ''}>Strong — 1,500,000 rounds</option><option value="maximum" ${S.iter >= KDF_LEVELS.maximum ? 'selected' : ''}>Maximum — 3,000,000 rounds</option></select></div>
+          <div class="warning-box"><b>Older copies keep the old password.</b> Backup copies and files on other devices still open with the password they were saved with. Replace them after changing it.</div><p class="err" id="cpe"></p>`,
+        actions: [{ label: 'Cancel', value: null }, {
+          label: 'Change password', kind: 'primary', fn: async ov => {
+            const q = s => ov.querySelector(s), err = q('#cpe'); err.textContent = '';
+            const cur = q('#cp0').value, nw = q('#cp1').value;
+            if (nw.length < 10) { err.textContent = 'Use at least 10 characters.'; return false; }
+            if (nw !== q('#cp2').value) { err.textContent = 'New passwords do not match.'; return false; }
+            try { await openVault(await sealNow(), cur); } catch { err.textContent = 'Current password is incorrect.'; return false; }
+            const salt = crypto.getRandomValues(new Uint8Array(32)), iter = KDF_LEVELS[q('#cpk').value] || KDF_LEVELS.standard;
+            S.key = await deriveKey(nw, salt, iter); S.salt = salt; S.iter = iter; return true;
+          }
+        }],
+        onMount: ov => ov.querySelector('#cp1').addEventListener('input', e => bindMeter(e.target.value, ov.querySelector('#cpm'), ov.querySelector('#cpml')))
+      });
+      if (r) { markDirty(); if (S.handle) { clearTimeout(S.saveTimer); await saveNow(); } else await downloadVault(); toast('✓ Master password changed'); }
+    }
+    function infoDialog() {
+      dialog({
+        title: '🛡️ How your vault is protected', wide: true, body: `
+        <div class="security-info" style="margin-top:0"><strong>Encryption</strong><br>Your master password goes through PBKDF2-SHA-256 (${S.iter.toLocaleString()} rounds, random 256-bit salt) to make an AES-256-GCM key. Everything — items, notes, attachments, settings — is compressed and encrypted as one blob. The file header is authenticated, so tampering is detected.</div>
+        <div class="security-info"><strong>Where data lives</strong><br>Only in the encrypted vault file you choose. The browser keeps a shortcut to the file, but no keys or vault contents.</div>
+        <div class="security-info"><strong>Offline</strong><br>No remote services are used. The service worker caches only the app and QR decoder from this host, never vault files or secrets.</div>
+        <div class="security-info"><strong>Locking</strong><br>Locking drops the decrypted data and the key from memory and clears the clipboard. Auto-lock follows your settings. JavaScript can’t guarantee memory is wiped, so lock before leaving a shared computer.</div>
+        <div class="warning-box"><b>Limits.</b> Nothing protects an unlocked session from malware, keyloggers or a malicious browser extension. A stolen copy of the file can be attacked offline, so the master password is everything — use a long passphrase. There is no password reset. Keep backup copies in at least two places.</div>`
+      });
+    }
+    async function settingsDialog() {
+      const st = S.meta.settings;
+      const sel = (id, cur, opts) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+      const body = `<h3 class="sec-h">🔒 Security</h3>
+        <div class="setting-row"><div class="setting-label"><h4>Auto-lock</h4><p>After inactivity</p></div>${sel('stAuto', st.autoLockMin, [[0, 'Never'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes']])}</div>
+        <div class="setting-row"><div class="setting-label"><h4>Lock when tab is hidden</h4><p>As soon as you switch away</p></div>${sel('stHide', st.lockOnHide ? 1 : 0, [[0, 'Off'], [1, 'On']])}</div>
+        <div class="setting-row"><div class="setting-label"><h4>Clear clipboard</h4><p>After copying a secret</p></div>${sel('stClip', st.clipClear, [[0, 'Never'], [15, '15 seconds'], [30, '30 seconds'], [60, '1 minute']])}</div>
+        <div class="setting-row"><div class="setting-label"><h4>Backup reminder</h4><p>Nudge if no backup copy lately</p></div>${sel('stBack', st.backupDays, [[0, 'Off'], [7, 'Weekly'], [30, 'Monthly'], [90, 'Quarterly']])}</div>
+        <div class="setting-row"><div class="setting-label"><h4>Master password</h4><p>${S.iter.toLocaleString()} key-stretching rounds</p></div><button class="btn btn-sm" data-s="pw">Change</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Security info</h4><p>How it all works</p></div><button class="btn btn-sm" data-s="info">View</button></div>
+        <h3 class="sec-h">🗄️ Vault file</h3>
+        <div class="setting-row"><div class="setting-label"><h4>Vault name</h4><p>${esc(S.fileName)}${S.handle ? '' : ' (downloaded)'}</p></div><input type="text" id="stName" value="${esc(S.meta.name)}" maxlength="60"></div>
+        <div class="setting-row"><div class="setting-label"><h4>Save a backup copy</h4><p>${S.meta.lastBackupAt ? 'Last: ' + esc(fmtDT(S.meta.lastBackupAt)) : 'No backup copy yet'}</p></div><button class="btn btn-sm btn-primary" data-s="copy">Save copy…</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Save now</h4><p>${S.handle ? 'Changes also save automatically' : 'Downloads the updated vault'}</p></div><button class="btn btn-sm" data-s="save">Save</button></div>
+        <h3 class="sec-h">📦 Data</h3>
+        <div class="setting-row"><div class="setting-label"><h4>Import</h4><p>2FA apps, CSV, notes backups</p></div><button class="btn btn-sm" data-s="import">Import…</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Export unencrypted</h4><p>Plain-text JSON — risky</p></div><button class="btn btn-sm btn-danger" data-s="plain">Export…</button></div>
+        <div class="setting-row"><div class="setting-label"><h4>Close vault</h4><p>Lock and return to the start screen</p></div><button class="btn btn-sm" data-s="close">Close</button></div>`;
+      await dialog({
+        title: 'Settings', body, onMount: ov => {
+          const q = s => ov.querySelector(s);
+          ov.addEventListener('change', e => {
+            const id = e.target.id, v = e.target.value;
+            if (id === 'stAuto') st.autoLockMin = +v; else if (id === 'stHide') st.lockOnHide = v === '1'; else if (id === 'stClip') st.clipClear = +v; else if (id === 'stBack') { st.backupDays = +v; S.bannerDismissed = false; }
+            else if (id === 'stName') { S.meta.name = v.trim() || 'My Vault'; }
+            else return; markDirty();
+          });
+          ov.addEventListener('click', async e => {
+            const b = e.target.closest('[data-s]'); if (!b) return; const k = b.dataset.s;
+            if (k === 'info') infoDialog(); else if (k === 'pw') changePasswordDialog(); else if (k === 'copy') saveCopy(); else if (k === 'save') saveClick();
+            else if (k === 'import') importDialog(); else if (k === 'plain') exportPlain();
+            else if (k === 'close') { ov.closeDialog(); closeVault(); }
+          });
+        }
+      });
+      renderBanner();
+    }
+
+    // ============================================================
+    // EVENTS
+    // ============================================================
+    document.addEventListener('click', async e => {
+      const w = e.target.closest('[data-w]');
+      if (w) {
+        const k = w.dataset.w;
+        if (k === 'create') renderCreate(); else if (k === 'home') renderWelcome(); else if (k === 'open') openFlow(); else if (k === 'reopen') reopenFlow();
+        else if (k === 'docreate') doCreate(); else if (k === 'unlock') doUnlock();
+        else if (k === 'switch') { if (S.lockedDirty && !(await confirmDlg('Unsaved changes', 'This vault has changes that were never saved to a file. Opening another vault discards them.', 'Discard & continue'))) return; S.lockedBytes = null; S.lockedDirty = false; renderWelcome(); }
+        return;
+      }
+      if (!S.unlocked) return;
+      const cat = e.target.closest('[data-cat]'), tag = e.target.closest('[data-tag]');
+      if (cat || tag) {
+        if (S.view.editing) finishEdit();
+        if (cat) { S.view.cat = cat.dataset.cat; S.view.tag = null; } else { S.view.tag = S.view.tag === tag.dataset.tag ? null : tag.dataset.tag; }
+        S.view.selId = null; renderAll(); return;
+      }
+      const b = e.target.closest('[data-b]');
+      if (b) { const k = b.dataset.b; if (k === 'copy') saveCopy(); else if (k === 'dismiss') { S.bannerDismissed = true; renderBanner(); } else if (k === 'save') saveClick(); return; }
+      const rc = e.target.closest('.rcode');
+      if (rc) { if (rc.dataset.code) copyText(rc.dataset.code, 'Code copied'); return; }
+      const row = e.target.closest('.row[data-id]'); if (row) return selectItem(row.dataset.id);
+      if (e.target.closest('#detailPane')) return handleDetailClick(e);
+      if (e.target.closest('[data-act="emptytrash"]')) {
+        if (await confirmDlg('Empty trash', 'Permanently delete everything in the Trash?', 'Empty trash')) { S.items = S.items.filter(i => !i.deletedAt); S.view.selId = null; markDirty(); renderAll(); }
+      }
+    });
+    document.addEventListener('input', e => {
+      const t = e.target;
+      if (t.id === 'q') { S.view.q = t.value; renderList(); return; }
+      if (t.id === 'sortSel') return;
+      if (!S.unlocked || !S.view.editing || !t.closest || !t.closest('#detailPane')) return;
+      const it = selItem(); if (!it) return;
+      if (t.dataset.f) {
+        const f = t.dataset.f;
+        if (f === 'title') it.title = t.value; else if (f === 'notes') it.notes = t.value; else if (f === 'tags') it.tags = parseTags(t.value);
+        else if (f === 'codes') it.codes = parseCodes(t.value, it.codes); else it.fields[f] = t.value;
+      } else if (t.dataset.c !== undefined) {
+        const c = it.custom[+t.dataset.c]; if (!c) return;
+        if (t.dataset.p === 'hidden') c.hidden = t.checked; else c[t.dataset.p] = t.value;
+      } else return;
+      touch(it);
+    });
+    document.addEventListener('change', e => { if (e.target.id === 'sortSel') { S.view.sort = e.target.value; renderList(); } });
+    $('fileChip').addEventListener('click', () => { if (S.unlocked) saveClick(); });
+    $('lockBtn').addEventListener('click', lock);
+    $('settingsBtn').addEventListener('click', () => { if (S.unlocked) settingsDialog(); });
+    $('newBtn').addEventListener('click', newItemDialog);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && dialogStack.length) { dialogStack[dialogStack.length - 1].closeDialog(null); return; }
+      if (!S.unlocked) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveClick(); }
+      else if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); lock(); }
+      else if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !dialogStack.length) { e.preventDefault(); const q = $('q'); if (q) q.focus(); }
+    });
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(ev => document.addEventListener(ev, () => { S.lastActivity = Date.now(); }, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (S.unlocked && document.hidden && S.meta.settings.lockOnHide) lock(); });
+    window.addEventListener('beforeunload', e => { if (S.unlocked && S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    setInterval(() => {
+      if (!S.unlocked) return;
+      updateTotpUI();
+      const m = S.meta.settings.autoLockMin; if (m > 0 && Date.now() - S.lastActivity > m * 60000) lock();
+    }, 1000);
+
+    // drag & drop a .vault file onto the welcome / unlock screens
+    window.addEventListener('dragover', e => { if (!S.unlocked) { e.preventDefault(); document.body.classList.add('drop-hint'); } });
+    window.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop-hint'); });
+    window.addEventListener('drop', async e => {
+      document.body.classList.remove('drop-hint'); if (S.unlocked) return; e.preventDefault();
+      const item = e.dataTransfer.items && e.dataTransfer.items[0], file = e.dataTransfer.files[0]; if (!file) return;
+      try {
+        let handle = null;
+        if (HAS_FS && item && item.getAsFileSystemHandle) { try { const h = await item.getAsFileSystemHandle(); if (h && h.kind === 'file') handle = h; } catch { } }
+        loadLocked(new Uint8Array(await file.arrayBuffer()), file.name, handle, file.lastModified);
+      } catch (er) { toast(er.message || 'That file can’t be opened as a vault.', 'err'); }
+    });
+
+    async function registerOfflineSupport() {
+      if (location.protocol === 'file:') return;
+      const showOfflineError = () => {
+        S.offlineSupportError = true;
+        if (!$('root') || S.unlocked) return;
+        const welcome = $('root').querySelector('.welcome');
+        if (!welcome || welcome.querySelector('.offline-error')) return;
+        const warning = document.createElement('div');
+        warning.className = 'warning-box offline-error';
+        warning.textContent = 'Offline caching could not be enabled. Check that vault.html, jsQR.js, and sw.js are hosted together over HTTPS.';
+        welcome.appendChild(warning);
+      };
+      if (!('serviceWorker' in navigator)) { showOfflineError(); return; }
+      try {
+        const registration = await navigator.serviceWorker.register('./sw.js');
+        const worker = registration.installing;
+        if (worker) worker.addEventListener('statechange', () => {
+          if (worker.state === 'redundant' && !navigator.serviceWorker.controller) {
+            console.error('The offline service worker failed to install.');
+            showOfflineError();
+          }
+        });
+      }
+      catch (e) {
+        console.error('Offline caching could not be enabled.', e);
+        showOfflineError();
+      }
+    }
+
+    async function initialize() {
+      try { await clearLegacyUnlockPreviews(); }
+      catch (e) {
+        console.error('Could not remove legacy plaintext unlock previews.', e);
+        toast('Could not remove old plaintext previews. Clear this site’s browser data to remove them.', 'err');
+      }
+      await renderWelcome();
+    }
+
+    initialize();
+    registerOfflineSupport();
+  </script>
+</body>
+
+</html>
