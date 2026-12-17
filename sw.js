@@ -28,6 +28,8 @@ self.addEventListener('fetch', event => {
   const requestedUrl = new URL(request.url);
   const appUrl = new URL('vault.html', self.registration.scope);
   const decoderUrl = new URL('jsQR.js', self.registration.scope);
+  const rootUrl = new URL('./', self.registration.scope);
+  const indexUrl = new URL('index.html', self.registration.scope);
   if (requestedUrl.origin !== appUrl.origin) return;
 
   if (requestedUrl.pathname === decoderUrl.pathname) {
@@ -39,12 +41,14 @@ self.addEventListener('fetch', event => {
     })());
     return;
   }
-  if (request.mode !== 'navigate' || requestedUrl.pathname !== appUrl.pathname) return;
+  const isAppPage = requestedUrl.pathname === appUrl.pathname;
+  const isRootPage = requestedUrl.pathname === rootUrl.pathname || requestedUrl.pathname === indexUrl.pathname;
+  if (request.mode !== 'navigate' || (!isAppPage && !isRootPage)) return;
 
   event.respondWith((async () => {
     try {
       const response = await fetch(request);
-      if (response.ok) {
+      if (response.ok && isAppPage) {
         const cache = await caches.open(CACHE_NAME);
         await cache.put(appUrl, response.clone());
       }
