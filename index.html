@@ -821,7 +821,19 @@
     }
 
     // ---- IndexedDB (remembers the last file handle; never stores vault contents) ----
-    function idbOpen() { return new Promise((res, rej) => { const r = indexedDB.open('SecureVaultApp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+    function idbOpen() {
+      return new Promise((res, rej) => {
+        // WebKit (every iOS browser, incl. Vivaldi) can hang or throw when opening IndexedDB; never let that block the app.
+        const timer = setTimeout(() => rej(new Error('IndexedDB timed out')), 3000);
+        try {
+          const r = indexedDB.open('SecureVaultApp', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('kv');
+          r.onsuccess = () => { clearTimeout(timer); res(r.result); };
+          r.onerror = () => { clearTimeout(timer); rej(r.error); };
+          r.onblocked = () => { clearTimeout(timer); rej(new Error('IndexedDB blocked')); };
+        } catch (e) { clearTimeout(timer); rej(e); }
+      });
+    }
     async function idbGet(k) { try { const db = await idbOpen(); return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { return undefined; } }
     async function idbSet(k, v) { try { const db = await idbOpen(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } }
     async function idbDel(k) { try { const db = await idbOpen(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { } }
@@ -862,8 +874,9 @@
     function pickFileFallback() {
       return new Promise(resolve => {
         const input = document.createElement('input'); input.type = 'file';
-        input.onchange = async () => { const f = input.files[0]; resolve(f ? { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, handle: null, mtime: f.lastModified } : null); };
-        input.addEventListener('cancel', () => resolve(null));
+        input.onchange = async () => { const f = input.files[0]; input.remove(); resolve(f ? { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, handle: null, mtime: f.lastModified } : null); };
+        input.addEventListener('cancel', () => { input.remove(); resolve(null); });
+        input.style.display = 'none'; document.body.appendChild(input);
         input.click();
       });
     }
@@ -880,8 +893,9 @@
     async function pickTextFile(accept) {
       return new Promise(resolve => {
         const input = document.createElement('input'); input.type = 'file'; if (accept) input.accept = accept;
-        input.onchange = async () => { const f = input.files[0]; resolve(f ? { text: await f.text(), name: f.name } : null); };
-        input.addEventListener('cancel', () => resolve(null));
+        input.onchange = async () => { const f = input.files[0]; input.remove(); resolve(f ? { text: await f.text(), name: f.name } : null); };
+        input.addEventListener('cancel', () => { input.remove(); resolve(null); });
+        input.style.display = 'none'; document.body.appendChild(input);
         input.click();
       });
     }
@@ -1719,12 +1733,12 @@
     }
 
     async function initialize() {
-      try { await clearLegacyUnlockPreviews(); }
-      catch (e) {
+      // Render first so the app is usable even if IndexedDB misbehaves; clean up legacy previews in the background.
+      try { await renderWelcome(); }
+      catch (e) { console.error('Welcome screen failed.', e); }
+      clearLegacyUnlockPreviews().catch(e => {
         console.error('Could not remove legacy plaintext unlock previews.', e);
-        toast('Could not remove old plaintext previews. Clear this site’s browser data to remove them.', 'err');
-      }
-      await renderWelcome();
+      });
     }
 
     initialize();
